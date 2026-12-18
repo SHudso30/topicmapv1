@@ -389,6 +389,27 @@ def analyze(site: str, seed: str, *, country: str = "us", lang: str = "en", extr
                      "popularity": int(round(sum(weight[kws[i]] for i in idx))), "vec": vec})
     pillar = next(a for a in arts if seed in a["keywords"])
     pillar["primary"] = seed
+    # The pillar keeps only the seed and close variants ("hubspot consultants", "consultant hubspot").
+    # Anything else that landed in its group is a separate topic and becomes its own article(s).
+    seed_set = {_stem(t) for t in seed.split() if t not in STOP}
+    def variant(k):
+        return {_stem(t) for t in re.findall(r"[a-z0-9]+", k) if t not in STOP} == seed_set
+    spill = [k for k in pillar["keywords"] if not variant(k)]
+    if spill:
+        pillar["keywords"] = [k for k in pillar["keywords"] if variant(k)]
+        idx_of = {k: i for i, k in enumerate(kws)}
+        si = [idx_of[k] for k in spill]
+        lab2 = (AgglomerativeClustering(n_clusters=None, distance_threshold=grouping * 0.5, metric="cosine",
+                                        linkage="average").fit_predict(E_strip[si]) if len(si) > 1 else [0])
+        for c in sorted(set(lab2)):
+            idx = sorted((si[j] for j in range(len(si)) if lab2[j] == c), key=lambda i: -weight[kws[i]])
+            vec = E_full[idx].mean(0)
+            vec = vec / (np.linalg.norm(vec) or 1)
+            arts.append({"primary": kws[idx[0]], "keywords": [kws[i] for i in idx],
+                         "popularity": int(round(sum(weight[kws[i]] for i in idx))), "vec": vec})
+        pillar["popularity"] = int(round(sum(weight[k] for k in pillar["keywords"])))
+        pv = E_full[[idx_of[k] for k in pillar["keywords"]]].mean(0)
+        pillar["vec"] = pv / (np.linalg.norm(pv) or 1)
     others = [a for a in arts if a is not pillar]
 
     # Level 2: articles -> hubs. Clear themes first (pricing, locations, ...), then balanced groups for the rest.
