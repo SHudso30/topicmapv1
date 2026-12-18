@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TopicMap · Topic cluster & content plan generator</title>
+<meta name="description" content="Enter your website and a keyword. Get a topic cluster map, topical coverage score and a prioritized blog plan.">
+<style>
+:root{--bg:#f7f7f5;--card:#fff;--ink:#16181d;--mute:#5d6470;--line:#e4e4df;--acc:#1f5eff;--good:#1a7f4b;--mid:#a86400;--bad:#c2372f;--r:12px}
+@media (prefers-color-scheme:dark){:root{--bg:#111316;--card:#1a1d22;--ink:#eceef1;--mute:#9aa1ad;--line:#2b2f36;--acc:#6f97ff;--good:#4cc38a;--mid:#e3a340;--bad:#ff7a70}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{max-width:880px;margin:0 auto;padding:32px 18px 80px}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:0 0 8px;letter-spacing:-.02em}
+h2{font-size:20px;margin:36px 0 12px}
+h3{font-size:16px;margin:0}
+p.lead{color:var(--mute);margin:0 0 24px;font-size:17px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:20px}
+form{display:grid;gap:14px}
+label{font-weight:600;font-size:14px;display:block;margin-bottom:6px}
+input,textarea,select{width:100%;font:inherit;padding:11px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+input:focus,textarea:focus{outline:2px solid var(--acc);outline-offset:1px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+details.more summary{cursor:pointer;color:var(--mute);font-size:14px}
+button,.btn{font:inherit;font-weight:600;padding:12px 18px;border-radius:8px;border:0;background:var(--acc);color:#fff;cursor:pointer;text-decoration:none;display:inline-block}
+.btn.ghost{background:transparent;color:var(--acc);border:1px solid var(--line)}
+button:disabled{opacity:.55;cursor:wait}
+.err{color:var(--bad);font-size:14px;min-height:1em}
+#progress ol{margin:8px 0 0;padding-left:20px;color:var(--mute)}
+#progress li.now{color:var(--ink);font-weight:600}
+.score{display:flex;gap:20px;align-items:center;flex-wrap:wrap}
+.big{font-size:56px;font-weight:800;line-height:1;letter-spacing:-.03em}
+.stats{display:flex;gap:18px;flex-wrap:wrap;color:var(--mute);font-size:14px}
+.stats b{color:var(--ink);font-size:18px;display:block}
+.pill{font-size:12px;font-weight:700;padding:2px 8px;border-radius:99px;white-space:nowrap}
+.Covered{background:color-mix(in srgb,var(--good) 15%,transparent);color:var(--good)}
+.Partial{background:color-mix(in srgb,var(--mid) 15%,transparent);color:var(--mid)}
+.Gap{background:color-mix(in srgb,var(--bad) 13%,transparent);color:var(--bad)}
+.hub{margin-bottom:12px;padding:0}
+.hub>summary{list-style:none;cursor:pointer;padding:16px 20px;display:flex;justify-content:space-between;gap:12px;align-items:center}
+.hub>summary::-webkit-details-marker{display:none}
+.bar{height:6px;background:var(--line);border-radius:99px;overflow:hidden;margin-top:8px;width:160px;max-width:40vw}
+.bar i{display:block;height:100%;background:var(--acc)}
+.item{border-top:1px solid var(--line);padding:14px 20px}
+.item .top{display:flex;gap:10px;align-items:baseline;justify-content:space-between;flex-wrap:wrap}
+.kw{font-weight:650}
+.meta{color:var(--mute);font-size:13px;margin-top:4px}
+.meta code,.url{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;word-break:break-all}
+.small{font-size:13px;color:var(--mute)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--mute);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+.warn{color:var(--mid);font-size:13px;margin-top:4px}
+.drop{border:1.5px dashed var(--line);border-radius:10px;padding:18px;text-align:center;cursor:pointer;display:block}
+.drop:hover,.drop.over{border-color:var(--acc)}
+.drop input{display:none}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chip{font-size:12px;border:1px solid var(--line);border-radius:99px;padding:2px 9px;color:var(--mute)}
+.banner{background:color-mix(in srgb,var(--acc) 10%,transparent);border-radius:10px;padding:12px 14px;font-size:14px;margin-top:14px}
+.dat{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.dat span{font-size:12px;font-weight:600;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:1px 7px}
+footer{color:var(--mute);font-size:13px;margin-top:48px}
+[hidden]{display:none!important}
+@media (max-width:560px){.row{grid-template-columns:1fr}.hide-sm{display:none}}
+</style>
+</head>
+<body>
+<main>
+  <h1>Turn one keyword into a full content plan</h1>
+  <p class="lead">Enter your website and main keyword. TopicMap reads your pages, gathers real searches, groups them into topic clusters, and shows what to write next.</p>
+
+  <div class="card">
+    <form id="f">
+      <div>
+        <label for="url">Your website</label>
+        <input id="url" name="url" placeholder="yourwebsite.com" required autocomplete="url" inputmode="url">
+      </div>
+      <div>
+        <label for="kw">Main keyword or topic</label>
+        <input id="kw" name="keyword" placeholder="e.g. dog training" required minlength="2" maxlength="80">
+      </div>
+      <details class="more">
+        <summary>More options</summary>
+        <div class="row" style="margin-top:12px">
+          <div><label for="country">Country code</label><input id="country" value="us" maxlength="2"></div>
+          <div><label for="lang">Language code</label><input id="lang" value="en" maxlength="2"></div>
+        </div>
+        <div style="margin-top:12px">
+          <label for="extra">Your own keywords (optional)</label>
+          <textarea id="extra" rows="4" placeholder="Paste keywords from Search Console, Ahrefs or Semrush, one per line"></textarea>
+        </div>
+      </details>
+      <div><button id="go" type="submit">Build my content plan</button></div>
+      <div class="err" id="err" role="alert"></div>
+    </form>
+  </div>
+
+  <section id="progress" class="card" style="margin-top:16px" hidden aria-live="polite">
+    <h3>Analyzing… this usually takes 30–90 seconds</h3>
+    <ol id="steps"></ol>
+  </section>
+
+  <section id="out" hidden>
+    <h2>Your topical coverage</h2>
+    <div class="card">
+      <div class="score">
+        <div><div class="big" id="score"></div><div class="small">out of 100</div></div>
+        <div class="stats" id="stats"></div>
+      </div>
+      <p class="small" style="margin:14px 0 0">How much of this topic your site already covers, weighted by how often each subtopic is searched. Covering the gaps below is how you build topical authority.</p>
+      <div class="actions">
+        <a class="btn" id="dlcsv" href="#">Download CSV</a>
+        <a class="btn ghost" id="dlmd" href="#">Download plan (.md)</a>
+        <button class="btn ghost" id="copy" type="button">Copy plan</button>
+      </div>
+    </div>
+
+    <div class="card" id="sharpen" style="margin-top:16px">
+      <h3>Sharpen with your data <span class="small" style="font-weight:400">(optional)</span></h3>
+      <p class="small" style="margin:6px 0 12px">Upload a keyword export from the tool you already use. You'll get real search demand, actual rankings, quick wins, and pages losing traffic. Files are read once and never stored.</p>
+      <label class="drop" id="drop">
+        <input type="file" id="files" multiple accept=".csv,.tsv,.txt,.xlsx,.zip">
+        <strong>Choose files</strong> <span class="small">or drop them here · up to 5</span>
+        <div class="small" id="picked" style="margin-top:6px"></div>
+      </label>
+      <div class="chips"><span class="chip">Google Search Console</span><span class="chip">Ahrefs</span><span class="chip">Semrush</span><span class="chip">Moz</span><span class="chip">SE Ranking</span><span class="chip">Keyword Planner</span><span class="chip">Any CSV with a keyword column</span></div>
+      <details class="more" style="margin-top:12px"><summary>What should I export?</summary>
+        <ul class="small" style="margin:8px 0 0;padding-left:18px">
+          <li><b>Search Console:</b> Performance → last 3 months (or compare with the previous 3 months) → Export → CSV or Excel. Upload the .zip as is.</li>
+          <li><b>Ahrefs / Semrush / Moz / SE Ranking:</b> Organic keywords or Positions report for your domain → Export CSV.</li>
+          <li><b>Keyword Planner:</b> keyword ideas for your topic → Download.</li>
+          <li><b>Daily data</b> with a date column works too. It's split into two periods to spot drops.</li>
+        </ul></details>
+      <div class="actions"><button id="sharpenGo" type="button" disabled>Sharpen my plan</button></div>
+      <div class="err" id="serr" role="alert"></div>
+      <div class="banner" id="usingData" hidden></div>
+    </div>
+
+    <section id="qwSec" hidden>
+      <h2>Quick wins</h2>
+      <p class="small" style="margin-top:-6px">Pages that already rank close to the top. Improving these is usually faster than writing new posts.</p>
+      <div class="card" style="padding:6px 12px;overflow-x:auto"><table><thead><tr><th>Keyword</th><th>Rank</th><th class="hide-sm">Demand</th><th>Do this</th></tr></thead><tbody id="qw"></tbody></table></div>
+    </section>
+
+    <section id="decaySec" hidden>
+      <h2>Losing traffic</h2>
+      <div class="card" style="padding:6px 12px;overflow-x:auto"><table><thead><tr><th>Page or keyword</th><th>Change</th><th>Do this</th></tr></thead><tbody id="decay"></tbody></table></div>
+    </section>
+
+    <h2>Pillar page</h2>
+    <div class="card" id="pillar"></div>
+
+    <h2>Topic clusters</h2>
+    <p class="small" style="margin-top:-6px">Tap a cluster to see its articles. <span class="pill Covered">Covered</span> <span class="pill Partial">Partial</span> = improve it, <span class="pill Gap">Gap</span> = write it.</p>
+    <div id="hubs"></div>
+
+    <h2>What to publish first</h2>
+    <div class="card" style="padding:6px 12px;overflow-x:auto">
+      <table><thead><tr><th>#</th><th>Do</th><th>Keyword</th><th class="hide-sm">Cluster</th></tr></thead><tbody id="order"></tbody></table>
+    </div>
+
+    <section id="linkers" hidden>
+      <h2>Existing pages to link to your pillar</h2>
+      <div class="card"><ul id="linklist" style="margin:0;padding-left:18px"></ul></div>
+    </section>
+  </section>
+
+  <footer>Keyword ideas come from public search suggestions. The score estimates content coverage. It is not a Google metric.</footer>
+</main>
+
+<script>
+const $ = s => document.querySelector(s);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+let current = null, md = "";
+
+$("#f").addEventListener("submit", async e => {
+  e.preventDefault();
+  $("#err").textContent = ""; $("#out").hidden = true;
+  $("#go").disabled = true; $("#go").textContent = "Working…";
+  $("#steps").replaceChildren(); $("#progress").hidden = false;
+  try {
+    const r = await fetch("/api/analyze", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({url: $("#url").value, keyword: $("#kw").value, country: $("#country").value || "us",
+                            language: $("#lang").value || "en", extra_keywords: $("#extra").value})});
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.detail?.[0]?.msg || j.detail || "Request failed");
+    await poll(j.job_id);
+  } catch (err) {
+    $("#err").textContent = err.message; $("#progress").hidden = true;
+  } finally {
+    $("#go").disabled = false; $("#go").textContent = "Build my content plan";
+  }
+});
+
+async function poll(id) {
+  for (let i = 0; i < 240; i++) {
+    const r = await fetch(`/api/jobs/${id}`); const j = await r.json();
+    if (!r.ok) throw new Error(j.detail || "Lost the report");
+    const ol = $("#steps"); ol.replaceChildren();
+    j.steps.forEach((s, k) => ol.append(el("li", k === j.steps.length - 1 && j.status === "running" ? "now" : "", s)));
+    if (j.status === "done") { current = id; render(j.result); $("#progress").hidden = true; return; }
+    if (j.status === "error") throw new Error(j.error);
+    await new Promise(res => setTimeout(res, 1500));
+  }
+  throw new Error("This is taking too long. Please try again.");
+}
+
+const path = u => { try { return new URL(u).pathname; } catch { return u; } };
+const fmt = n => n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1) + "k" : String(Math.round(n));
+function dataBadges(x) {
+  if (!x) return null;
+  const w = el("div", "dat");
+  if (x.position) w.append(el("span", "", "Rank #" + Math.round(x.position)));
+  if (x.volume) w.append(el("span", "", fmt(x.volume) + "/mo searches"));
+  if (x.clicks) w.append(el("span", "", fmt(x.clicks) + " clicks"));
+  if (x.impressions) w.append(el("span", "", fmt(x.impressions) + " impressions"));
+  if (x.traffic && !x.clicks) w.append(el("span", "", fmt(x.traffic) + " traffic"));
+  if (x.kd != null && x.kd !== undefined) w.append(el("span", "", "KD " + x.kd));
+  return w.childElementCount ? w : null;
+}
+
+function pill(status) { return el("span", "pill " + status, status); }
+
+function item(r) {
+  const d = el("div", "item");
+  const top = el("div", "top");
+  top.append(el("span", "kw", r.keyword), pill(r.status));
+  d.append(top);
+  d.append(el("div", "meta", `${r.action} · ${r.format} · ${r.intent} intent`));
+  const u = el("div", "meta"); u.append("URL: ", el("code", "", r.url)); d.append(u);
+  if (r.related.length) d.append(el("div", "meta", "Also target: " + r.related.join(", ")));
+  const db = dataBadges(r.data); if (db) d.append(db);
+  if (r.links.length) d.append(el("div", "meta", "Link to: " + r.links.join("  ·  ")));
+  if (r.status === "Gap" && r.existing_match) d.append(el("div", "meta", "Closest existing page: " + r.existing_match));
+  if (r.cannibalization.length) d.append(el("div", "warn", "⚠ Several pages compete for this: " + r.cannibalization.join(", ")));
+  return d;
+}
+
+function render(res) {
+  $("#score").textContent = res.score;
+  const s = res.stats, st = $("#stats"); st.replaceChildren();
+  const ud = $("#usingData");
+  if (res.data) {
+    const dd = res.data;
+    ud.textContent = `Sharpened with ${dd.sources.join(", ")}: ${dd.relevant_keywords} relevant keywords` +
+      (dd.days ? ` over ${dd.days} days` : "") + (dd.has_history ? ", including history" : "") + ".";
+    ud.hidden = false;
+  } else ud.hidden = true;
+  [["Pages read", s.pages], ["Searches found", s.keywords], ["Articles", s.articles], ["Covered", s.covered], ["To improve", s.partial], ["To write", s.gaps]]
+    .forEach(([k, v]) => { const d = el("div"); d.append(el("b", "", v), k); st.append(d); });
+  $("#dlcsv").href = `/api/jobs/${current}/plan.csv`;
+  $("#dlmd").href = `/api/jobs/${current}/plan.md`;
+
+  const p = res.plan[0], pc = $("#pillar"); pc.replaceChildren();
+  const pt = el("div", "top"); pt.style.display = "flex"; pt.style.justifyContent = "space-between"; pt.style.gap = "10px";
+  pt.append(el("span", "kw", p.keyword), pill(p.status)); pc.append(pt);
+  pc.append(el("div", "meta", `${p.action} · ${p.format}`));
+  const pu = el("div", "meta"); pu.append("URL: ", el("code", "", p.url)); pc.append(pu);
+  if (p.related.length) pc.append(el("div", "meta", "Also target: " + p.related.join(", ")));
+  const pdb = dataBadges(p.data); if (pdb) pc.append(pdb);
+  pc.append(el("div", "meta", "Links out to every cluster below."));
+
+  const hubs = $("#hubs"); hubs.replaceChildren();
+  res.hubs.forEach((h, i) => {
+    const d = el("details", "card hub"); if (i === 0) d.open = true;
+    const sm = el("summary"); const left = el("div");
+    left.append(el("h3", "", h.name), el("div", "small", `${h.articles} articles${h.page ? " + hub page" : ""}`));
+    const right = el("div"); right.style.textAlign = "right";
+    right.append(el("div", "small", h.coverage + "% covered"));
+    const bar = el("div", "bar"), fill = el("i"); fill.style.width = h.coverage + "%"; bar.append(fill); right.append(bar);
+    sm.append(left, right); d.append(sm);
+    res.plan.filter(r => r.hub === h.name).forEach(r => d.append(item(r)));
+    hubs.append(d);
+  });
+
+  const tb = $("#order"); tb.replaceChildren();
+  res.plan.filter(r => r.order).sort((a, b) => a.order - b.order).slice(0, 25).forEach(r => {
+    const tr = el("tr"); tr.append(el("td", "", r.order), el("td", "", r.action), el("td", "kw", r.keyword), el("td", "hide-sm small", r.hub)); tb.append(tr);
+  });
+
+  const qw = $("#qw"); qw.replaceChildren();
+  (res.quick_wins || []).forEach(q => {
+    const tr = el("tr"), k = el("td"); k.append(el("div", "kw", q.keyword)); if (q.url) k.append(el("div", "url small", path(q.url)));
+    tr.append(k, el("td", "", "#" + Math.round(q.position)), el("td", "hide-sm", fmt(q.demand) + "/mo"), el("td", "small", q.tip)); qw.append(tr);
+  });
+  $("#qwSec").hidden = !(res.quick_wins || []).length;
+  const dc = $("#decay"); dc.replaceChildren();
+  (res.decay || []).forEach(x => {
+    const tr = el("tr"), k = el("td"); k.append(el("div", x.keyword ? "kw" : "url", x.keyword || path(x.url))); if (x.keyword && x.url) k.append(el("div", "url small", path(x.url)));
+    tr.append(k, el("td", "", x.change), el("td", "small", x.tip)); dc.append(tr);
+  });
+  $("#decaySec").hidden = !(res.decay || []).length;
+
+  const ll = $("#linklist"); ll.replaceChildren();
+  res.link_to_pillar.forEach(x => { const li = el("li"); li.append(el("span", "url", x.url)); ll.append(li); });
+  $("#linkers").hidden = !res.link_to_pillar.length;
+
+  $("#out").hidden = false;
+  $("#out").scrollIntoView({behavior: "smooth"});
+  fetch(`/api/jobs/${current}/plan.md`).then(r => r.text()).then(t => md = t);
+}
+
+const fileInput = $("#files"), drop = $("#drop");
+function picked() {
+  const n = [...fileInput.files].map(f => f.name);
+  $("#picked").textContent = n.join(", ");
+  $("#sharpenGo").disabled = !n.length;
+}
+fileInput.addEventListener("change", picked);
+["dragover", "dragenter"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop", e => { if (e.dataTransfer.files.length) { fileInput.files = e.dataTransfer.files; picked(); } });
+
+$("#sharpenGo").addEventListener("click", async () => {
+  const files = [...fileInput.files].slice(0, 5);
+  if (!files.length || !current) return;
+  $("#serr").textContent = "";
+  const btn = $("#sharpenGo"); btn.disabled = true; btn.textContent = "Reading your data…";
+  try {
+    const fd = new FormData(); files.forEach(f => fd.append("files", f));
+    const r = await fetch(`/api/jobs/${current}/sharpen`, {method: "POST", body: fd});
+    const j = await r.json();
+    if (!r.ok) throw new Error(typeof j.detail === "string" ? j.detail : "Upload failed");
+    btn.textContent = "Updating your plan…";
+    $("#steps").replaceChildren(); $("#progress").hidden = false;
+    await poll(j.job_id);
+    fileInput.value = ""; picked();
+  } catch (err) {
+    $("#serr").textContent = err.message; $("#progress").hidden = true;
+  } finally {
+    btn.textContent = "Sharpen my plan"; btn.disabled = !fileInput.files.length;
+  }
+});
+
+$("#copy").addEventListener("click", async () => {
+  try { await navigator.clipboard.writeText(md); $("#copy").textContent = "Copied"; }
+  catch { $("#copy").textContent = "Copy failed"; }
+  setTimeout(() => $("#copy").textContent = "Copy plan", 1800);
+});
+</script>
+</body>
+</html>

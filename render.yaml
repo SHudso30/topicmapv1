@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: topicmap
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: RATE_LIMIT_PER_HOUR
+        value: "10"
+      - key: MAX_PAGES
+        value: "120"
