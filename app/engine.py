@@ -277,7 +277,7 @@ def hub_name(keywords: list[str], seed: str) -> str:
     if top:
         return " ".join(top).title()
     first = " ".join(t for t in keywords[0].split() if _stem(t) not in seed_toks and t not in STOP)
-    return (first or keywords[0]).title()
+    return first.title() if first else "More Topics"
 
 
 # ---------------------------------------------------------------- main analysis
