@@ -7,17 +7,17 @@ import re
 JOB_SEEKER = re.compile(
     r"\b(salary|salaries|wages?|pay well|jobs?|hiring|careers?|vacanc\w*|job openings?|resume|cv|"
     r"interview\w*|internships?|interns?|junior|entry level|part[- ]time|full[- ]time|how to become|become an?|"
-    r"roles?|responsibilities|job description|skills required|day in the life|"
+    r"roles?|responsibilities|job description|skills required|day in the life|how much do .* (make|earn)|earnings|"
     r"glassdoor|indeed|linkedin jobs|upwork|fiverr|freelancer jobs|reddit|quora|work from home)\b")
 
 # --- other languages (common words in SEO queries)
 FOREIGN_WORDS = {
     # German
-    "gehalt", "kosten", "preise", "agentur", "beratung", "berater", "verzeichnis", "stellenangebote", "für", "und",
+    "gehalt", "kosten", "werden", "partnerschaft", "erfahrung", "kaufen", "unternehmen", "preise", "agentur", "beratung", "berater", "verzeichnis", "stellenangebote", "für", "und",
     "wie", "deutsch", "deutschland", "erfahrungen", "anleitung", "vergleich",
     # Dutch
     "vacature", "vacatures", "salaris", "prijs", "prijzen", "voor", "het", "een", "nederland",
-    "nederlands", "ervaringen",
+    "nederlands", "ervaringen", "worden", "implementatie", "inzetten", "kopen", "beste", "zakelijk",
     # French
     "salaire", "agence", "emploi", "avec", "qu'est", "quest", "francais", "français", "tarif",
     # Spanish / Portuguese / Italian
@@ -72,6 +72,9 @@ THEMES = [
                                   r"hourly|quote|how much|worth it|roi|packages?)\b")),
     ("Comparisons & Alternatives", re.compile(r"\b(vs|versus|alternatives?|compare|compared|comparison|"
                                               r"competitors?|reviews?|best|top|rated|ranking|or not)\b")),
+    ("Services & Providers", re.compile(r"\b(firms?|compan(y|ies)|agenc(y|ies)|experts?|freelance\w*|services?|"
+                                        r"specialists?|hire|hiring a|outsourc\w*|consulting partners?|"
+                                        r"certified|remote|revops|implementation partner)\b")),
     ("Learning & Certification", re.compile(r"\b(certification|certified|certificate|course|courses|training|"
                                             r"learn|learning|academy|exam|tutorials?|bootcamp|class(es)?)\b")),
     ("How-To & Setup", re.compile(r"\b(how to|how do|setup|set up|implementation|implement|migrat\w*|"
@@ -79,6 +82,33 @@ THEMES = [
     ("Basics & FAQs", re.compile(r"^(what|why|when|who|is|are|does|do|can|should)\b|\b(meaning|definition|"
                                  r"benefits|pros and cons|explained|do i need|vs in-house)\b")),
 ]
+
+
+# --- existing users doing account tasks, and event/news lookups: not content opportunities
+ACCOUNT_NAV = re.compile(r"\b(login|log in|sign in|signin|portal|dashboard|invite links?|invites?|seats|badges?|"
+                         r"logos? (png|svg|vector|download|files?)|partner logos?|"
+                         r"png|svg|commissions?|deal registration|status page|customer service|phone number|"
+                         r"contact number|support number|password|download)\b")
+EVENTS = re.compile(r"\b(events?|summit|conference|webinars?|awards?|of the year|(partner|user) day|"
+                    r"(day|summit|event|conference|awards?) 20[2-3]\d)\b")
+
+# --- countries and big non-US cities, including names in their own language
+COUNTRIES = re.compile(r"\b(" + "|".join([
+    "egypt", "morocco", "tunisia", "algeria", "ghana", "ethiopia", "uganda", "tanzania", "rwanda", "zimbabwe",
+    "indonesia", "jakarta", "vietnam", "thailand", "bangkok", "korea", "seoul", "taiwan", "sri lanka", "bangladesh",
+    "nepal", "israel", "tel aviv", "turkey", "turkiye", "istanbul", "greece", "athens", "cyprus", "malta",
+    "czech", "prague", "slovakia", "hungary", "budapest", "romania", "bucharest", "bulgaria", "serbia", "croatia",
+    "slovenia", "ukraine", "kyiv", "russia", "moscow", "estonia", "latvia", "lithuania", "iceland", "luxembourg",
+    "peru", "lima", "ecuador", "venezuela", "uruguay", "paraguay", "bolivia", "costa rica", "panama", "guatemala",
+    "puerto rico", "jamaica", "trinidad",
+    # native-language names
+    "deutschland", "nederland", "belgie", "belgië", "belgique", "italia", "espana", "españa", "norge", "sverige",
+    "danmark", "suomi", "polska", "schweiz", "suisse", "osterreich", "österreich", "brasil", "méxico", "nippon",
+    "munchen", "münchen", "koln", "köln", "dusseldorf", "düsseldorf", "stuttgart", "wien", "zürich", "geneve",
+    "genève", "bruxelles", "brussel", "gent", "antwerpen", "milano", "roma", "torino", "lisboa", "porto",
+    "warszawa", "krakow", "praha", "kobenhavn", "göteborg", "goteborg", "malmo", "malmö", "bergen", "aarhus",
+    "groningen", "breda", "tilburg", "arnhem", "nijmegen", "zwolle", "leiden", "haarlem", "almere",
+]) + r")\b")
 
 
 def exclusion_reason(k: str, seed: str) -> str | None:
@@ -91,8 +121,12 @@ def exclusion_reason(k: str, seed: str) -> str | None:
     if (words & FOREIGN_WORDS and not (set(re.findall(r"[\w'’]+", seed)) & FOREIGN_WORDS)) \
             or re.search(r"[^\x00-\x7f\u00c0-\u024f’–—]", k):
         return "Other languages"
-    if NON_US_PLACES.search(k) and not NON_US_PLACES.search(seed):
+    if (NON_US_PLACES.search(k) and not NON_US_PLACES.search(seed)) or (COUNTRIES.search(k) and not COUNTRIES.search(seed)):
         return "Outside the US"
+    if ACCOUNT_NAV.search(k) and not ACCOUNT_NAV.search(seed):
+        return "Logins, logos & account help"
+    if EVENTS.search(k) and not EVENTS.search(seed):
+        return "Events & news"
     return None
 
 

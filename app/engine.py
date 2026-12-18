@@ -269,13 +269,19 @@ def _stem(t: str) -> str:
     return re.sub(r"(ies|es|s|ing|ed)$", "", t)[:7]
 
 
-def hub_name(keywords: list[str], seed: str) -> str:
-    seed_toks = {_stem(t) for t in seed.split()}
+def hub_name(keywords: list[str], seed: str, avoid: set | None = None) -> str:
+    seed_toks = {_stem(t) for t in seed.split()} | {_stem(t) for t in (avoid or ())}
     c = collections.Counter(t for k in keywords for t in re.findall(r"[a-z0-9]+", k)
                             if t not in STOP and _stem(t) not in seed_toks and len(t) > 2)
     top = [t for t, n in c.most_common(2) if n >= 2]  # only words shared by several searches
+    if len(top) == 2 and c[top[1]] < 0.6 * c[top[0]]:
+        top = top[:1]
     if top:
         return " ".join(top).title()
+    last = seed.split()[-1]
+    if sum(1 for k in keywords if _stem(last) in {_stem(t) for t in k.split()}) >= 0.6 * len(keywords) \
+            and f"{last.title()} Types" not in (avoid or ()):
+        return f"{last.title()} Types"  # e.g. "technical consultant", "sales consultant" -> "Consultant Types"
     first = " ".join(t for t in keywords[0].split() if _stem(t) not in seed_toks and t not in STOP)
     return first.title() if first else "More Topics"
 
@@ -431,16 +437,16 @@ def analyze(site: str, seed: str, *, country: str = "us", lang: str = "en", extr
         else:
             pool.append(a)
     if pool:
-        k = max(1, min(max(1, max_hubs - len(theme_names)), round(len(pool) / 5)))
+        k = max(1, min(6, round(len(pool) / 6)))  # leftovers get their own budget: ~6 articles per group
         if len(pool) > k > 1:
             V = np.array([a["vec"] for a in pool])
             lab = KMeans(n_clusters=k, n_init=10, random_state=0).fit_predict(V)
             # fold groups of one into the nearest bigger group
             sizes = collections.Counter(lab)
             cents = {c: V[lab == c].mean(0) for c in sizes}
-            big = [c for c in sizes if sizes[c] >= 2]
-            if big:
-                lab = [c if sizes[c] >= 2 else max(big, key=lambda b: float(V[i] @ cents[b]))
+            big = [c for c in sizes if sizes[c] >= 3]
+            if big:  # fold groups of 1–2 into the nearest real group
+                lab = [c if sizes[c] >= 3 else max(big, key=lambda b: float(V[i] @ cents[b]))
                        for i, c in enumerate(lab)]
         else:
             lab = [0] * len(pool)
@@ -457,6 +463,11 @@ def analyze(site: str, seed: str, *, country: str = "us", lang: str = "en", extr
     owner: dict[int, int] = {}
     taken: set[int] = set()
     if m:
+        pi_idx = arts.index(pillar)
+        best_p = int(np.argmax(S[pi_idx]))
+        if S[pi_idx, best_p] >= part:  # the pillar gets first pick of your pages
+            owner[pi_idx] = best_p
+            taken.add(best_p)
         for flat in np.argsort(-S, axis=None):
             ai, pi = divmod(int(flat), m)
             if S[ai, pi] < part:
@@ -481,6 +492,8 @@ def analyze(site: str, seed: str, *, country: str = "us", lang: str = "en", extr
             a["intent"], a["format"] = "Transactional", "Location landing page"
         elif a.get("theme") == "Pricing & Cost":
             a["intent"], a["format"] = "Commercial", "Pricing guide"
+        elif a.get("theme") == "Services & Providers":
+            a["intent"], a["format"] = "Commercial", "Service page"
 
     # 4b. Override with real rankings where the user's data has them
     for a in arts:
@@ -520,11 +533,13 @@ def analyze(site: str, seed: str, *, country: str = "us", lang: str = "en", extr
         hubs.append({"name": name, "articles": members,
                      "coverage": round(100 * got / w) if w else 0, "popularity": w})
     hubs.sort(key=lambda h: -h["popularity"])
-    names = collections.Counter()
-    for h in hubs:  # keep hub names unique
-        names[h["name"]] += 1
-        if names[h["name"]] > 1:
-            h["name"] = f"{h['name']} {names[h['name']]}"
+    used: set[str] = set()
+    for h in hubs:  # keep hub names unique: name a repeat by its next most shared word
+        if h["name"] in used:
+            avoid = {w for n in used for w in n.lower().split()}
+            alt = hub_name([k for a in h["articles"] for k in a["keywords"]], seed, avoid)
+            h["name"] = alt if alt not in used and alt != "More Topics" else f"{h['name']} (more)"
+        used.add(h["name"])
     total_w = sum(h["popularity"] for h in hubs) or 1
     score = sum(h["coverage"] * h["popularity"] for h in hubs) / total_w
     score = round(score * (1.0 if pillar["status"] == "Covered" else 0.9 if pillar["status"] == "Partial" else 0.8))
@@ -533,9 +548,11 @@ def analyze(site: str, seed: str, *, country: str = "us", lang: str = "en", extr
     hub_page_kw = {"Pricing & Cost": f"{seed} pricing guide", "Locations": f"{seed} locations",
                    "Comparisons & Alternatives": f"best {seed} options compared",
                    "Learning & Certification": f"{seed} training and certification",
-                   "How-To & Setup": f"{seed} setup guide", "Basics & FAQs": f"{seed} faq"}
+                   "How-To & Setup": f"{seed} setup guide", "Basics & FAQs": f"{seed} faq",
+                   "Services & Providers": f"{seed} services"}
     for h in hubs:
-        h["page_kw"] = hub_page_kw.get(h["name"], f"{seed} {h['name'].lower()}")
+        extra = " ".join(w for w in h["name"].lower().split() if _stem(w) not in {_stem(t) for t in seed.split()})
+        h["page_kw"] = hub_page_kw.get(h["name"], f"{seed} {extra}".strip())
         themed = h["name"] in hub_page_kw
         big = len(h["articles"]) >= (4 if themed else 6)
         h["page"] = slugify(h["page_kw"]) if big and h["name"] != "More Topics" else None
