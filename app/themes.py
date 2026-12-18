@@ -8,6 +8,7 @@ JOB_SEEKER = re.compile(
     r"\b(salary|salaries|wages?|pay well|jobs?|hiring|careers?|vacanc\w*|job openings?|resume|cv|"
     r"interview\w*|internships?|interns?|junior|entry level|part[- ]time|full[- ]time|how to become|become an?|"
     r"roles?|responsibilities|job description|skills required|day in the life|how much do .* (make|earn)|earnings|"
+    r"in demand|"
     r"glassdoor|indeed|linkedin jobs|upwork|fiverr|freelancer jobs|reddit|quora|work from home)\b")
 
 # --- other languages (common words in SEO queries)
@@ -73,7 +74,7 @@ THEMES = [
     ("Comparisons & Alternatives", re.compile(r"\b(vs|versus|alternatives?|compare|compared|comparison|"
                                               r"competitors?|reviews?|best|top|rated|ranking|or not)\b")),
     ("Services & Providers", re.compile(r"\b(firms?|compan(y|ies)|agenc(y|ies)|experts?|freelance\w*|services?|"
-                                        r"specialists?|hire|hiring a|outsourc\w*|consulting partners?|"
+                                        r"specialists?|hire|hiring a|outsourc\w*|consulting partners?|fractional|"
                                         r"certified|remote|revops|implementation partner)\b")),
     ("Learning & Certification", re.compile(r"\b(certification|certified|certificate|course|courses|training|"
                                             r"learn|learning|academy|exam|tutorials?|bootcamp|class(es)?)\b")),
@@ -128,6 +129,25 @@ def exclusion_reason(k: str, seed: str) -> str | None:
     if EVENTS.search(k) and not EVENTS.search(seed):
         return "Events & news"
     return None
+
+
+# role/business words that don't say what the topic is about ("consultant" in "revops consultant")
+GENERIC = {"consultant", "consultants", "consulting", "agency", "agencies", "company", "companies", "services",
+           "service", "expert", "experts", "specialist", "specialists", "firm", "firms", "freelancer", "coach",
+           "coaching", "software", "tool", "tools", "platform", "app", "solutions", "provider", "providers",
+           "contractor", "contractors", "near", "me", "best", "top", "for", "the", "a", "an", "and", "of", "in"}
+
+
+def _stem(t: str) -> str:
+    return re.sub(r"(ies|es|s|ing|ed)$", "", t)[:7]
+
+
+def lacks_topic(k: str, seed: str) -> bool:
+    """True when the search never mentions what the topic is about (e.g. 'what makes a good consultant' for 'revops consultant')."""
+    core = {t[:5] for t in seed.split() if t not in GENERIC}  # loose roots: plumber ~ plumbing, revops ~ revop
+    if not core or k == seed:
+        return False
+    return not (core & {t[:5] for t in re.findall(r"[a-z0-9]+", k)})
 
 
 def is_location(k: str, seed: str) -> bool:

@@ -383,6 +383,17 @@ def analyze(site: str, seed: str, *, country: str = "us", lang: str = "en", extr
     n, m = len(kws), len(pages)
     E_strip, E_full, E_pages, E_seed = E[:n], E[n:2 * n], E[2 * n:2 * n + m], E[-1]
 
+    # Drop searches that never mention the topic's specific word, unless they're clearly about the same thing
+    rescue = 0.62 if _MODEL["kind"] == "semantic" else 0.45
+    keep = [i for i in range(n) if not themes.lacks_topic(kws[i], seed) or float(E_full[i] @ E_seed) >= rescue]
+    if len(keep) < n:
+        for i in sorted(set(range(n)) - set(keep)):
+            excluded["Too general for this topic"].append((kws[i], weight[kws[i]]))
+            pop.pop(kws[i], None)
+        kws = [kws[i] for i in keep]
+        E_strip, E_full = E_strip[keep], E_full[keep]
+        n = len(kws)
+
     # Level 1: keywords -> articles
     art_lab = AgglomerativeClustering(n_clusters=None, distance_threshold=grouping,
                                       metric="cosine", linkage="average").fit_predict(E_strip)
