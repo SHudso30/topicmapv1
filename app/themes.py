@@ -6,10 +6,8 @@ import re
 # --- searches from people looking for a job, not for the business's service
 JOB_SEEKER = re.compile(
     r"\b(salary|salaries|wages?|pay well|jobs?|hiring|careers?|vacanc\w*|job openings?|resume|cv|"
-    r"interview\w*|internships?|interns?|junior|entry level|part[- ]time|full[- ]time|how to become|become an?|"
-    r"roles?|responsibilities|job description|skills required|day in the life|how much do .* (make|earn)|earnings|"
-    r"in demand|degrees?|masters?|mba|phd|universit(y|ies)|colleges?|scholarships?|"
-    r"glassdoor|indeed|linkedin jobs|upwork|fiverr|freelancer jobs|reddit|quora|work from home)\b")
+    r"interview\w*|internships?|interns?|entry level|part[- ]time|full[- ]time|how to become|become an?|"
+    r"job description|roles? and responsibilities|how much do .* (make|earn)|glassdoor|indeed|work from home)\b")
 
 # --- other languages (common words in SEO queries)
 FOREIGN_WORDS = {
@@ -67,38 +65,26 @@ US_CITIES = ["nyc", "los angeles", "chicago", "houston", "phoenix", "philadelphi
 US_PLACES = re.compile(r"\b(" + "|".join(sorted(US_STATES + US_CITIES, key=len, reverse=True)) + r")\b")
 NEAR_ME = re.compile(r"\b(near me|nearby|in my area|close to me)\b")
 
-# --- topic themes, checked in order (first match wins)
+# --- standard search-intent groups, the same for every site (checked in order, first match wins)
 THEMES = [
     ("Pricing & Cost", re.compile(r"\b(price|prices|pricing|cost|costs|rates?|fees?|cheap|affordable|budget|"
-                                  r"hourly|quote|how much|worth it|roi|packages?)\b")),
+                                  r"quote|how much)\b")),
     ("Comparisons & Alternatives", re.compile(r"\b(vs|versus|alternatives?|compare|compared|comparison|"
-                                              r"competitors?|reviews?|best|top|rated|ranking|or not)\b")),
+                                              r"competitors?|reviews?|best|top|rated)\b")),
     ("Services & Providers", re.compile(r"\b(firms?|compan(y|ies)|agenc(y|ies)|experts?|freelance\w*|services?|"
-                                        r"specialists?|hire|hiring a|outsourc\w*|consulting partners?|fractional|"
-                                        r"certified|remote|revops|implementation partner)\b")),
-    ("Learning & Certification", re.compile(r"\b(certification|certified|certificate|course|courses|training|"
-                                            r"learn|learning|academy|exam|tutorials?|bootcamp|class(es)?)\b")),
-    ("How-To & Setup", re.compile(r"\b(how to|how do|setup|set up|implementation|implement|migrat\w*|"
-                                  r"onboarding|integrat\w*|configure|install\w*|steps|checklist|template|examples?)\b")),
+                                        r"specialists?|providers?|contractors?|hire|outsourc\w*)\b")),
+    ("Learning & Training", re.compile(r"\b(certification|certified|certificate|course|courses|training|"
+                                       r"learn|learning|tutorials?|class(es)?)\b")),
+    ("How-To & Setup", re.compile(r"\b(how to|how do|setup|set up|install\w*|steps|checklist|templates?|"
+                                  r"examples?|guide)\b")),
     ("Basics & FAQs", re.compile(r"^(what|why|when|who|is|are|does|do|can|should)\b|\b(meaning|definition|"
-                                 r"benefits|pros and cons|explained|do i need|vs in-house)\b")),
+                                 r"benefits|pros and cons|explained)\b")),
 ]
 
 
-# --- existing users doing account tasks, and event/news lookups: not content opportunities
-ACCOUNT_NAV = re.compile(r"\b(login|log in|sign in|signin|portal|dashboard|invite links?|invites?|seats|badges?|"
-                         r"logos? (png|svg|vector|download|files?)|partner logos?|"
-                         r"png|svg|commissions?|deal registration|status page|customer service|phone number|"
-                         r"contact number|support number|password|download)\b")
-EVENTS = re.compile(r"\b(events?|summit|conference|webinars?|awards?|of the year|(partner|user) day|"
-                    r"(day|summit|event|conference|awards?) 20[2-3]\d)\b")
-
-# --- other meanings of the topic words, and searches nobody would turn into a business page
-ENTERTAINMENT = re.compile(r"\b(drama|movies?|episodes?|series|season|dailymotion|netflix|youtube|tiktok|songs?|lyrics|"
-                           r"anime|manga|kiss\w*|nsfw|porn\w*|nude|onlyfans|sex\w*|celebrit\w*|meme|memes)\b")
-INVESTING = re.compile(r"\b(etfs?|stocks?|shares|ipo|invest(ing|ment|ments|or|ors)?|funding|market size|"
-                       r"private equity|private credit|private banking|hedge funds?|crypto|token price)\b")
-COMPANY_LOOKUP = re.compile(r"\b(private limited|pvt|ltd|llc|incorporated|corp)\b")
+# --- people who already use a product and want to sign in or get support: not content opportunities
+ACCOUNT_NAV = re.compile(r"\b(login|log in|sign in|signin|sign up|portal|dashboard|password|customer service|"
+                         r"phone number|contact number|support number)\b")
 
 # --- countries and big non-US cities, including names in their own language
 COUNTRIES = re.compile(r"\b(" + "|".join([
@@ -120,27 +106,19 @@ COUNTRIES = re.compile(r"\b(" + "|".join([
 
 
 def exclusion_reason(k: str, seed: str) -> str | None:
-    """Why a keyword should be left out of a US business's content plan, or None to keep it."""
+    """The same three filters for every site: job seekers, outside the US / other languages, account help."""
     if k == seed:
         return None
     if JOB_SEEKER.search(k) and not JOB_SEEKER.search(seed):
-        return "Job seekers & students"
+        return "Job seekers"
     words = set(re.findall(r"[\w'’]+", k))
     if (words & FOREIGN_WORDS and not (set(re.findall(r"[\w'’]+", seed)) & FOREIGN_WORDS)) \
             or re.search(r"[^\x00-\x7f\u00c0-\u024f’–—]", k):
-        return "Other languages"
+        return "Outside the US or other languages"
     if (NON_US_PLACES.search(k) and not NON_US_PLACES.search(seed)) or (COUNTRIES.search(k) and not COUNTRIES.search(seed)):
-        return "Outside the US"
-    if ENTERTAINMENT.search(k) and not ENTERTAINMENT.search(seed):
-        return "Entertainment & adult"
-    if INVESTING.search(k) and not INVESTING.search(seed):
-        return "Investing & finance"
-    if COMPANY_LOOKUP.search(k) and not COMPANY_LOOKUP.search(seed):
-        return "Company name lookups"
+        return "Outside the US or other languages"
     if ACCOUNT_NAV.search(k) and not ACCOUNT_NAV.search(seed):
-        return "Logins, logos & account help"
-    if EVENTS.search(k) and not EVENTS.search(seed):
-        return "Events & news"
+        return "Logins & account help"
     return None
 
 

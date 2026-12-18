@@ -574,7 +574,7 @@ def analyze(site: str, seed: str, *, country: str = "us", lang: str = "en", extr
     pillar_url = pillar["best_url"] if pillar["status"] == "Covered" else slugify(seed)
     hub_page_kw = {"Pricing & Cost": f"{seed} pricing guide", "Locations": f"{seed} locations",
                    "Comparisons & Alternatives": f"best {seed} options compared",
-                   "Learning & Certification": f"{seed} training and certification",
+                   "Learning & Training": f"{seed} training",
                    "How-To & Setup": f"{seed} setup guide", "Basics & FAQs": f"{seed} faq",
                    "Services & Providers": f"{seed} services"}
     for h in hubs:
