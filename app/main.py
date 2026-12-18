@@ -90,7 +90,7 @@ def _run(jid: str, body: AnalyzeIn, site: str, key: tuple | None, base: dict | N
 
     try:
         reuse = base["inputs"] if base else {}
-        _finish(job, engine.analyze(site, body.keyword, country=body.country.lower(), lang=body.language.lower(),
+        _finish(job, engine.analyze(site, body.keyword, country="us", lang="en",  # US-only tool
                                     extra=body.extra_keywords, max_pages=MAX_PAGES, progress=progress,
                                     pages=reuse.get("pages"), pop=reuse.get("pop"), perf=perf))
         if key:  # only plain (non-upload) reports are shared through the cache
@@ -119,8 +119,7 @@ def analyze(body: AnalyzeIn, req: Request):
         site = engine.check_url(body.url)
     except engine.UnsafeURL as e:
         raise HTTPException(400, str(e))
-    key = (engine._host(site), body.keyword.strip().lower(), body.country.lower(), body.language.lower(),
-           body.extra_keywords.strip())
+    key = (engine._host(site), body.keyword.strip().lower(), body.extra_keywords.strip())
     with lock:
         hit = cache.get(key)
     if hit and hit[1] in jobs and jobs[hit[1]]["status"] == "done":

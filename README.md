@@ -3,9 +3,11 @@
 A web app where anyone enters a **website + keyword** and gets back a **topic cluster map, topical coverage score, and a prioritized blog/content plan**. It's text only: no graphics, no AI costs.
 
 ## What it does
+0. **US only.** All keyword data is US English. Searches from job seekers (salary, jobs, careers…), in other languages, or about places outside the US are filtered out and listed under "Left out of your plan" (rules in `app/themes.py`).
 1. **Reads the site.** It uses robots.txt and the sitemap first, then falls back to following links (up to 120 pages). It pulls each page's title, H1, H2s and body text and skips noindex pages.
 2. **Finds real searches.** It runs about 50 Google Autocomplete queries (A–Z, questions, "best", "vs", "cost", "near me"…). Users can also paste their own keywords from Search Console, Ahrefs or Semrush.
-3. **Clusters.** Semantic embeddings (model2vec `potion-base-8M`, small and CPU-only) group the keywords into **articles**. The articles are then grouped into **topic hubs** under one **pillar**.
+3. **Clusters.** Articles are first grouped into clear themes (Pricing & Cost, Locations, Comparisons, Learning, How-To, Basics). Everything else is split into balanced groups by meaning. Locations become location landing pages. Internal links are capped at 8 per page.
+   Semantic embeddings (model2vec `potion-base-8M`, small and CPU-only) group the keywords into **articles**. The articles are then grouped into **topic hubs** under one **pillar**.
 4. **Gap analysis.** Each article is matched to at most one existing page and marked **Covered**, **Partial** (optimize it) or **Gap** (write it). If several pages compete for the same topic, it flags them as cannibalization.
 5. **Plan.** You get search intent, content format, URL slug, internal links (article → hub → pillar, plus sibling articles), publish order, and a list of existing pages that should link to the pillar.
 6. **Sharpen with your data (optional).** After the first plan, users can upload up to 5 keyword exports from Search Console, Ahrefs, Semrush, Moz, SE Ranking, Keyword Planner, or any CSV/Excel file with a keyword column. Columns are detected automatically, and files are read in memory and never stored. The data adds:

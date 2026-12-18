@@ -82,10 +82,6 @@ footer{color:var(--mute);font-size:13px;margin-top:48px}
       </div>
       <details class="more">
         <summary>More options</summary>
-        <div class="row" style="margin-top:12px">
-          <div><label for="country">Country code</label><input id="country" value="us" maxlength="2"></div>
-          <div><label for="lang">Language code</label><input id="lang" value="en" maxlength="2"></div>
-        </div>
         <div style="margin-top:12px">
           <label for="extra">Your own keywords (optional)</label>
           <textarea id="extra" rows="4" placeholder="Paste keywords from Search Console, Ahrefs or Semrush, one per line"></textarea>
@@ -164,9 +160,14 @@ footer{color:var(--mute);font-size:13px;margin-top:48px}
       <h2>Existing pages to link to your pillar</h2>
       <div class="card"><ul id="linklist" style="margin:0;padding-left:18px"></ul></div>
     </section>
+    <section id="exSec" hidden>
+      <h2>Left out of your plan</h2>
+      <p class="small" style="margin-top:-6px">These searches came up but aren't from potential US customers, so they don't count toward your score.</p>
+      <div id="excluded"></div>
+    </section>
   </section>
 
-  <footer>Keyword ideas come from public search suggestions. The score estimates content coverage. It is not a Google metric.</footer>
+  <footer>US search data only. Keyword ideas come from public search suggestions. The score estimates content coverage. It is not a Google metric.</footer>
 </main>
 
 <script>
@@ -181,8 +182,7 @@ $("#f").addEventListener("submit", async e => {
   $("#steps").replaceChildren(); $("#progress").hidden = false;
   try {
     const r = await fetch("/api/analyze", {method: "POST", headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({url: $("#url").value, keyword: $("#kw").value, country: $("#country").value || "us",
-                            language: $("#lang").value || "en", extra_keywords: $("#extra").value})});
+      body: JSON.stringify({url: $("#url").value, keyword: $("#kw").value, extra_keywords: $("#extra").value})});
     const j = await r.json();
     if (!r.ok) throw new Error(j.detail?.[0]?.msg || j.detail || "Request failed");
     await poll(j.job_id);
@@ -295,6 +295,15 @@ function render(res) {
   const ll = $("#linklist"); ll.replaceChildren();
   res.link_to_pillar.forEach(x => { const li = el("li"); li.append(el("span", "url", x.url)); ll.append(li); });
   $("#linkers").hidden = !res.link_to_pillar.length;
+
+  const ex = $("#excluded"); ex.replaceChildren();
+  (res.excluded || []).forEach(g => {
+    const d = el("details", "card hub"); const sm = el("summary");
+    const left = el("div"); left.append(el("h3", "", g.reason)); sm.append(left, el("div", "small", g.count + (g.count === 1 ? " search" : " searches")));
+    d.append(sm); const body = el("div", "item small", g.keywords.join(" · ") + (g.count > g.keywords.length ? " …" : ""));
+    d.append(body); ex.append(d);
+  });
+  $("#exSec").hidden = !(res.excluded || []).length;
 
   $("#out").hidden = false;
   $("#out").scrollIntoView({behavior: "smooth"});

@@ -1,0 +1,109 @@
+"""Rules that keep the plan on-audience (US, English, potential customers) and group topics into clear themes."""
+from __future__ import annotations
+
+import re
+
+# --- searches from people looking for a job, not for the business's service
+JOB_SEEKER = re.compile(
+    r"\b(salary|salaries|wages?|pay well|jobs?|hiring|careers?|vacanc\w*|job openings?|resume|cv|"
+    r"interview\w*|internships?|interns?|junior|entry level|part[- ]time|full[- ]time|how to become|become an?|"
+    r"glassdoor|indeed|linkedin jobs|upwork|fiverr|freelancer jobs|reddit|quora|work from home)\b")
+
+# --- other languages (common words in SEO queries)
+FOREIGN_WORDS = {
+    # German
+    "gehalt", "kosten", "preise", "agentur", "beratung", "berater", "verzeichnis", "stellenangebote", "für", "und",
+    "wie", "deutsch", "deutschland", "erfahrungen", "anleitung", "vergleich",
+    # Dutch
+    "vacature", "vacatures", "salaris", "prijs", "prijzen", "voor", "het", "een", "nederland",
+    "nederlands", "ervaringen",
+    # French
+    "salaire", "agence", "emploi", "avec", "qu'est", "quest", "francais", "français", "tarif",
+    # Spanish / Portuguese / Italian
+    "precio", "precios", "salario", "agencia", "empleo", "trabajo", "para", "que", "qué", "como", "cómo",
+    "preço", "salário", "agência", "vagas", "prezzo", "stipendio", "agenzia", "lavoro", "gratuito", "español",
+}
+
+# --- places outside the US
+NON_US_PLACES = re.compile(r"\b(" + "|".join([
+    "uk", "united kingdom", "england", "scotland", "wales", "britain", "london", "manchester", "birmingham uk",
+    "leeds", "glasgow", "edinburgh", "bristol", "liverpool", "ireland", "dublin", "australia", "aus", "sydney",
+    "melbourne", "brisbane", "perth", "adelaide", "canberra", "gold coast", "new zealand", "nz", "auckland",
+    "wellington", "canada", "toronto", "vancouver", "montreal", "calgary", "ottawa", "india", "bangalore",
+    "bengaluru", "mumbai", "delhi", "hyderabad", "pune", "chennai", "pakistan", "dubai", "uae", "abu dhabi",
+    "saudi", "qatar", "singapore", "malaysia", "philippines", "manila", "hong kong", "japan", "tokyo", "china",
+    "germany", "berlin", "munich", "hamburg", "frankfurt", "netherlands", "holland", "amsterdam", "rotterdam",
+    "utrecht", "eindhoven", "maastricht", "limburg", "den haag", "belgium", "brussels", "antwerp", "france",
+    "paris", "lyon", "spain", "madrid", "barcelona", "italy", "milan", "rome", "portugal", "lisbon", "sweden",
+    "stockholm", "norway", "oslo", "denmark", "copenhagen", "finland", "helsinki", "switzerland", "zurich",
+    "austria", "vienna", "poland", "warsaw", "south africa", "cape town", "johannesburg", "nigeria", "lagos",
+    "kenya", "nairobi", "brazil", "sao paulo", "mexico", "mexico city", "argentina", "colombia", "chile",
+    "emea", "apac", "latam", "europe", "european", "asia", "dach", "benelux", "nordics",
+]) + r")\b")
+
+# --- US places (for location landing pages)
+US_STATES = ["alabama", "alaska", "arizona", "arkansas", "california", "colorado", "connecticut", "delaware",
+             "florida", "georgia", "hawaii", "idaho", "illinois", "indiana", "iowa", "kansas", "kentucky",
+             "louisiana", "maine", "maryland", "massachusetts", "michigan", "minnesota", "mississippi", "missouri",
+             "montana", "nebraska", "nevada", "new hampshire", "new jersey", "new mexico", "new york",
+             "north carolina", "north dakota", "ohio", "oklahoma", "oregon", "pennsylvania", "rhode island",
+             "south carolina", "south dakota", "tennessee", "texas", "utah", "vermont", "virginia", "washington",
+             "west virginia", "wisconsin", "wyoming"]
+US_CITIES = ["nyc", "los angeles", "chicago", "houston", "phoenix", "philadelphia", "san antonio",
+             "san diego", "dallas", "austin", "jacksonville", "fort worth", "columbus", "charlotte",
+             "san francisco", "sf", "bay area", "silicon valley", "indianapolis", "seattle", "denver", "boston",
+             "nashville", "detroit", "portland", "las vegas", "memphis", "louisville", "baltimore", "milwaukee",
+             "albuquerque", "tucson", "fresno", "sacramento", "kansas city", "atlanta", "miami", "orlando",
+             "tampa", "raleigh", "omaha", "minneapolis", "st louis", "saint louis", "pittsburgh", "cincinnati",
+             "cleveland", "salt lake city", "richmond", "new orleans", "honolulu", "boise", "des moines",
+             "grand rapids", "ann arbor", "dc", "washington dc", "brooklyn", "manhattan", "long island",
+             "orange county", "san jose", "irvine", "scottsdale", "plano", "boulder", "buffalo", "rochester",
+             "hartford", "providence", "charleston", "savannah", "birmingham", "oklahoma city", "tulsa",
+             "spokane", "tacoma", "madison", "st paul", "fort lauderdale", "west palm beach", "naples",
+             "sarasota", "durham", "greenville", "knoxville", "chattanooga", "little rock", "anchorage",
+             "usa", "united states"]
+US_PLACES = re.compile(r"\b(" + "|".join(sorted(US_STATES + US_CITIES, key=len, reverse=True)) + r")\b")
+NEAR_ME = re.compile(r"\b(near me|nearby|local|in my area|close to me)\b")
+
+# --- topic themes, checked in order (first match wins)
+THEMES = [
+    ("Pricing & Cost", re.compile(r"\b(price|prices|pricing|cost|costs|rates?|fees?|cheap|affordable|budget|"
+                                  r"hourly|quote|how much|worth it|roi|packages?)\b")),
+    ("Comparisons & Alternatives", re.compile(r"\b(vs|versus|alternatives?|compare|compared|comparison|"
+                                              r"competitors?|reviews?|best|top|rated|ranking|or not)\b")),
+    ("Learning & Certification", re.compile(r"\b(certification|certified|certificate|course|courses|training|"
+                                            r"learn|learning|academy|exam|tutorials?|bootcamp|class(es)?)\b")),
+    ("How-To & Setup", re.compile(r"\b(how to|how do|setup|set up|implementation|implement|migrat\w*|"
+                                  r"onboarding|integrat\w*|configure|install\w*|steps|checklist|template|examples?)\b")),
+    ("Basics & FAQs", re.compile(r"^(what|why|when|who|is|are|does|do|can|should)\b|\b(meaning|definition|"
+                                 r"benefits|pros and cons|explained|do i need|vs in-house)\b")),
+]
+
+
+def exclusion_reason(k: str, seed: str) -> str | None:
+    """Why a keyword should be left out of a US business's content plan, or None to keep it."""
+    if k == seed:
+        return None
+    if JOB_SEEKER.search(k) and not JOB_SEEKER.search(seed):
+        return "Job seekers, not customers"
+    words = set(re.findall(r"[\w'’]+", k))
+    if (words & FOREIGN_WORDS and not (set(re.findall(r"[\w'’]+", seed)) & FOREIGN_WORDS)) \
+            or re.search(r"[^\x00-\x7f\u00c0-\u024f’–—]", k):
+        return "Other languages"
+    if NON_US_PLACES.search(k) and not NON_US_PLACES.search(seed):
+        return "Outside the US"
+    return None
+
+
+def is_location(k: str, seed: str) -> bool:
+    return bool((US_PLACES.search(k) and not US_PLACES.search(seed)) or NEAR_ME.search(k))
+
+
+def theme_of(k: str, seed: str) -> str | None:
+    if is_location(k, seed):
+        return "Locations"
+    rest = re.sub(r"\b" + re.escape(seed) + r"\b", " ", k)
+    for name, rx in THEMES:
+        if rx.search(k) and (rx.search(rest) or not rx.search(seed)):
+            return name
+    return None

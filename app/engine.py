@@ -19,9 +19,9 @@ from urllib.parse import urljoin, urlparse
 import numpy as np
 import requests
 from bs4 import BeautifulSoup
-from sklearn.cluster import AgglomerativeClustering
+from sklearn.cluster import AgglomerativeClustering, KMeans
 
-from . import data
+from . import data, themes
 
 UA = "Mozilla/5.0 (compatible; TopicMapBot/1.0; +https://github.com/)"
 MAX_BYTES = 3_000_000
@@ -265,10 +265,14 @@ def slugify(k: str) -> str:
     return "/" + re.sub(r"[^a-z0-9]+", "-", k.lower()).strip("-") + "/"
 
 
+def _stem(t: str) -> str:
+    return re.sub(r"(ies|es|s|ing|ed)$", "", t)[:7]
+
+
 def hub_name(keywords: list[str], seed: str) -> str:
-    seed_toks = set(seed.split())
+    seed_toks = {_stem(t) for t in seed.split()}
     c = collections.Counter(t for k in keywords for t in re.findall(r"[a-z0-9]+", k)
-                            if t not in STOP and t not in seed_toks and len(t) > 2)
+                            if t not in STOP and _stem(t) not in seed_toks and len(t) > 2)
     top = [t for t, _ in c.most_common(2)]
     return " ".join(top).title() if top else keywords[0].title()
 
@@ -351,6 +355,14 @@ def analyze(site: str, seed: str, *, country: str = "us", lang: str = "en", extr
         weight = {k: known.get(k, med_d * pop[k] / med_p * 0.5) for k in pop}
     else:
         weight = {k: float(v) for k, v in pop.items()}
+
+    # Keep the plan on-audience: drop job-seeker, other-language and non-US searches
+    excluded: dict[str, list] = collections.defaultdict(list)
+    for k in list(pop):
+        why = themes.exclusion_reason(k, seed)
+        if why:
+            excluded[why].append((k, weight[k]))
+            del pop[k]
     kws = list(pop)
     if len(kws) < 4:
         raise ValueError("Not enough search data for that keyword. Try a broader keyword.")
@@ -376,15 +388,40 @@ def analyze(site: str, seed: str, *, country: str = "us", lang: str = "en", extr
     pillar["primary"] = seed
     others = [a for a in arts if a is not pillar]
 
-    # Level 2: articles -> hubs
-    k_hubs = max(1, min(max_hubs, len(others) // 3 or 1))
-    if len(others) > k_hubs:
-        hub_lab = AgglomerativeClustering(n_clusters=k_hubs, metric="cosine", linkage="average").fit_predict(
-            np.array([a["vec"] for a in others]))
-    else:
-        hub_lab = list(range(len(others)))
-    for a, h in zip(others, hub_lab):
-        a["hub_id"] = int(h)
+    # Level 2: articles -> hubs. Clear themes first (pricing, locations, ...), then balanced groups for the rest.
+    for a in arts:
+        a["theme"] = themes.theme_of(a["primary"], seed)
+        if a["theme"] is None:
+            votes = collections.Counter(t for t in (themes.theme_of(k, seed) for k in a["keywords"]) if t)
+            if votes and votes.most_common(1)[0][1] * 2 > len(a["keywords"]):
+                a["theme"] = votes.most_common(1)[0][0]
+    theme_count = collections.Counter(a["theme"] for a in others if a["theme"])
+    theme_names = [t for t, c in theme_count.items() if c >= 2 or t == "Locations"]
+    hub_titles: dict[int, str] = {}
+    for i, t in enumerate(theme_names):
+        hub_titles[1000 + i] = t
+    pool = []
+    for a in others:
+        if a["theme"] in theme_names:
+            a["hub_id"] = 1000 + theme_names.index(a["theme"])
+        else:
+            pool.append(a)
+    if pool:
+        k = max(1, min(max(1, max_hubs - len(theme_names)), round(len(pool) / 5)))
+        if len(pool) > k > 1:
+            V = np.array([a["vec"] for a in pool])
+            lab = KMeans(n_clusters=k, n_init=10, random_state=0).fit_predict(V)
+            # fold groups of one into the nearest bigger group
+            sizes = collections.Counter(lab)
+            cents = {c: V[lab == c].mean(0) for c in sizes}
+            big = [c for c in sizes if sizes[c] >= 2]
+            if big:
+                lab = [c if sizes[c] >= 2 else max(big, key=lambda b: float(V[i] @ cents[b]))
+                       for i, c in enumerate(lab)]
+        else:
+            lab = [0] * len(pool)
+        for a, c in zip(pool, lab):
+            a["hub_id"] = int(c)
 
     # 4. Match existing pages
     progress("Checking what you already cover")
@@ -414,6 +451,10 @@ def analyze(site: str, seed: str, *, country: str = "us", lang: str = "en", extr
         strong = [pages[i]["url"] for i in np.argsort(-S[ai])[:5] if S[ai, i] >= cov] if m else []
         a["cannibalization"] = strong if len(strong) > 1 else []
         a["intent"], a["format"] = intent_and_format(a["primary"])
+        if themes.is_location(a["primary"], seed):
+            a["intent"], a["format"] = "Transactional", "Location landing page"
+        elif a.get("theme") == "Pricing & Cost":
+            a["intent"], a["format"] = "Commercial", "Pricing guide"
 
     # 4b. Override with real rankings where the user's data has them
     for a in arts:
@@ -449,7 +490,8 @@ def analyze(site: str, seed: str, *, country: str = "us", lang: str = "en", extr
         members = sorted((a for a in others if a["hub_id"] == h), key=lambda a: -a["popularity"])
         w = sum(a["popularity"] for a in members)
         got = sum(a["popularity"] * weight[a["status"]] for a in members)
-        hubs.append({"name": hub_name([k for a in members for k in a["keywords"]], seed), "articles": members,
+        name = hub_titles.get(h) or hub_name([k for a in members for k in a["keywords"]], seed)
+        hubs.append({"name": name, "articles": members,
                      "coverage": round(100 * got / w) if w else 0, "popularity": w})
     hubs.sort(key=lambda h: -h["popularity"])
     names = collections.Counter()
@@ -462,8 +504,13 @@ def analyze(site: str, seed: str, *, country: str = "us", lang: str = "en", extr
     score = round(score * (1.0 if pillar["status"] == "Covered" else 0.9 if pillar["status"] == "Partial" else 0.8))
 
     pillar_url = pillar["best_url"] if pillar["status"] == "Covered" else slugify(seed)
+    hub_page_kw = {"Pricing & Cost": f"{seed} pricing guide", "Locations": f"{seed} locations",
+                   "Comparisons & Alternatives": f"best {seed} options compared",
+                   "Learning & Certification": f"{seed} training and certification",
+                   "How-To & Setup": f"{seed} setup guide", "Basics & FAQs": f"{seed} faq"}
     for h in hubs:
-        h["page"] = slugify(f"{seed} {h['name']}") if len(h["articles"]) >= 4 else None
+        h["page_kw"] = hub_page_kw.get(h["name"], f"{seed} {h['name'].lower()}")
+        h["page"] = slugify(h["page_kw"]) if len(h["articles"]) >= 4 else None
 
     # 6. Plan rows
     action_for = {"Covered": "Keep & link", "Partial": "Optimize existing", "Gap": "Create"}
@@ -479,7 +526,7 @@ def analyze(site: str, seed: str, *, country: str = "us", lang: str = "en", extr
              "cannibalization": pillar["cannibalization"], "data": pillar["data"]}]
     for h in hubs:
         if h["page"]:
-            rows.append({"hub": h["name"], "role": "Hub page", "keyword": f"{seed} {h['name'].lower()}",
+            rows.append({"hub": h["name"], "role": "Hub page", "keyword": h["page_kw"],
                          "status": "Gap", "action": "Create", "url": h["page"], "existing_match": "", "match": None,
                          "intent": "Informational", "format": "Hub guide", "related": [],
                          "popularity": h["popularity"], "links": [pillar_url] + [target(a) for a in h["articles"]],
@@ -493,8 +540,13 @@ def analyze(site: str, seed: str, *, country: str = "us", lang: str = "en", extr
                          "related": a["keywords"][1:10], "popularity": a["popularity"], "links": links,
                          "cannibalization": a["cannibalization"], "data": a["data"]})
 
-    for r in rows:  # dedupe links, no self-links
-        r["links"] = [u for u in dict.fromkeys(r["links"]) if u and u != r["url"]]
+    for r in rows:  # dedupe links, no self-links, max 8 per page
+        r["links"] = [u for u in dict.fromkeys(r["links"]) if u and u != r["url"]][:8]
+    gaps = [r for r in rows if r["status"] == "Gap" and r["existing_match"]]
+    common = collections.Counter(r["existing_match"] for r in gaps)
+    for r in gaps:  # a page that is "closest" to everything tells the user nothing
+        if r["existing_match"] == pillar_url or common[r["existing_match"]] >= max(3, 0.3 * len(gaps)):
+            r["existing_match"] = ""
 
     hub_cov = {h["name"]: h["coverage"] for h in hubs}
     for r in rows:
@@ -526,6 +578,9 @@ def analyze(site: str, seed: str, *, country: str = "us", lang: str = "en", extr
     return {
         "data": ({**perf["summary"], "relevant_keywords": data_kept} if perf else None),
         "quick_wins": quick, "decay": decay,
+        "excluded": [{"reason": why, "count": len(v),
+                      "keywords": [k for k, _ in sorted(v, key=lambda x: -x[1])[:40]]}
+                     for why, v in sorted(excluded.items(), key=lambda kv: -len(kv[1]))],
         "_pages": raw_pages, "_pop": raw_pop,
         "site": site, "seed": seed, "score": score, "mode": _MODEL["kind"],
         "stats": {"pages": m, "keywords": n, "articles": len(articles),

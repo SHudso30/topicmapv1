@@ -18,15 +18,12 @@ There is **no login and no database**. All analysis happens in an existing backe
 - Fields:
   - **Your website** (text, placeholder "yourwebsite.com", required)
   - **Main keyword or topic** (text, 2–80 characters, placeholder "e.g. dog training", required)
-- A collapsible "More options" section with:
-  - **Country code** (default "us")
-  - **Language code** (default "en")
-  - **Your own keywords** (textarea, optional, placeholder "Paste keywords, one per line")
+- A collapsible "More options" section with **Your own keywords** (textarea, optional, placeholder "Paste keywords, one per line")
 - Button: "Build my content plan"
 
 ### 2. Progress
 After submit, `POST {API}/api/analyze` with JSON:
-`{ "url": string, "keyword": string, "country": string, "language": string, "extra_keywords": string }`
+`{ "url": string, "keyword": string, "extra_keywords": string }` (the tool is US-only; no country or language fields)
 
 The response is `{ "job_id": string, "cached": boolean }`. Errors come back as `{ "detail": string }` with status 400 or 429. Show `detail` under the button. A 422 means invalid input: show "Please check the website and keyword."
 
@@ -64,6 +61,7 @@ type Result = {
   data: null | { sources: string[]; relevant_keywords: number; days: number | null; has_history: boolean };
   quick_wins: { keyword: string; url: string; position: number; demand: number; tip: string }[];
   decay: { type: "page" | "keyword"; url: string; keyword: string; change: string; tip: string }[];
+  excluded: { reason: string; count: number; keywords: string[] }[];   // searches left out of the plan
 };
 ```
 
@@ -117,7 +115,11 @@ Render these sections in order. Smooth-scroll to the results when they appear.
 **h) Existing pages to link to your pillar** (only if `link_to_pillar.length > 0`)
 - A bulleted list of URLs in monospace.
 
-Footer: "Keyword ideas come from public search suggestions. The score estimates content coverage. It is not a Google metric."
+**i) Left out of your plan** (only if `excluded.length > 0`)
+- Subtext: "These searches came up but aren't from potential US customers, so they don't count toward your score."
+- One collapsed card per group: the reason as the title, "{count} searches" on the right, and the keywords inside separated by " · ".
+
+Footer: "US search data only. Keyword ideas come from public search suggestions. The score estimates content coverage. It is not a Google metric."
 
 ## Rules
 - Render all API text as plain text, never as HTML.
