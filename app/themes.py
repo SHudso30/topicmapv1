@@ -8,7 +8,7 @@ JOB_SEEKER = re.compile(
     r"\b(salary|salaries|wages?|pay well|jobs?|hiring|careers?|vacanc\w*|job openings?|resume|cv|"
     r"interview\w*|internships?|interns?|junior|entry level|part[- ]time|full[- ]time|how to become|become an?|"
     r"roles?|responsibilities|job description|skills required|day in the life|how much do .* (make|earn)|earnings|"
-    r"in demand|"
+    r"in demand|degrees?|masters?|mba|phd|universit(y|ies)|colleges?|scholarships?|"
     r"glassdoor|indeed|linkedin jobs|upwork|fiverr|freelancer jobs|reddit|quora|work from home)\b")
 
 # --- other languages (common words in SEO queries)
@@ -65,7 +65,7 @@ US_CITIES = ["nyc", "los angeles", "chicago", "houston", "phoenix", "philadelphi
              "sarasota", "durham", "greenville", "knoxville", "chattanooga", "little rock", "anchorage",
              "usa", "united states"]
 US_PLACES = re.compile(r"\b(" + "|".join(sorted(US_STATES + US_CITIES, key=len, reverse=True)) + r")\b")
-NEAR_ME = re.compile(r"\b(near me|nearby|local|in my area|close to me)\b")
+NEAR_ME = re.compile(r"\b(near me|nearby|in my area|close to me)\b")
 
 # --- topic themes, checked in order (first match wins)
 THEMES = [
@@ -93,6 +93,13 @@ ACCOUNT_NAV = re.compile(r"\b(login|log in|sign in|signin|portal|dashboard|invit
 EVENTS = re.compile(r"\b(events?|summit|conference|webinars?|awards?|of the year|(partner|user) day|"
                     r"(day|summit|event|conference|awards?) 20[2-3]\d)\b")
 
+# --- other meanings of the topic words, and searches nobody would turn into a business page
+ENTERTAINMENT = re.compile(r"\b(drama|movies?|episodes?|series|season|dailymotion|netflix|youtube|tiktok|songs?|lyrics|"
+                           r"anime|manga|kiss\w*|nsfw|porn\w*|nude|onlyfans|sex\w*|celebrit\w*|meme|memes)\b")
+INVESTING = re.compile(r"\b(etfs?|stocks?|shares|ipo|invest(ing|ment|ments|or|ors)?|funding|market size|"
+                       r"private equity|private credit|private banking|hedge funds?|crypto|token price)\b")
+COMPANY_LOOKUP = re.compile(r"\b(private limited|pvt|ltd|llc|incorporated|corp)\b")
+
 # --- countries and big non-US cities, including names in their own language
 COUNTRIES = re.compile(r"\b(" + "|".join([
     "egypt", "morocco", "tunisia", "algeria", "ghana", "ethiopia", "uganda", "tanzania", "rwanda", "zimbabwe",
@@ -117,13 +124,19 @@ def exclusion_reason(k: str, seed: str) -> str | None:
     if k == seed:
         return None
     if JOB_SEEKER.search(k) and not JOB_SEEKER.search(seed):
-        return "Job seekers, not customers"
+        return "Job seekers & students"
     words = set(re.findall(r"[\w'’]+", k))
     if (words & FOREIGN_WORDS and not (set(re.findall(r"[\w'’]+", seed)) & FOREIGN_WORDS)) \
             or re.search(r"[^\x00-\x7f\u00c0-\u024f’–—]", k):
         return "Other languages"
     if (NON_US_PLACES.search(k) and not NON_US_PLACES.search(seed)) or (COUNTRIES.search(k) and not COUNTRIES.search(seed)):
         return "Outside the US"
+    if ENTERTAINMENT.search(k) and not ENTERTAINMENT.search(seed):
+        return "Entertainment & adult"
+    if INVESTING.search(k) and not INVESTING.search(seed):
+        return "Investing & finance"
+    if COMPANY_LOOKUP.search(k) and not COMPANY_LOOKUP.search(seed):
+        return "Company name lookups"
     if ACCOUNT_NAV.search(k) and not ACCOUNT_NAV.search(seed):
         return "Logins, logos & account help"
     if EVENTS.search(k) and not EVENTS.search(seed):
@@ -144,10 +157,15 @@ def _stem(t: str) -> str:
 
 def lacks_topic(k: str, seed: str) -> bool:
     """True when the search never mentions what the topic is about (e.g. 'what makes a good consultant' for 'revops consultant')."""
-    core = {t[:5] for t in seed.split() if t not in GENERIC}  # loose roots: plumber ~ plumbing, revops ~ revop
+    core = [t for t in seed.split() if t not in GENERIC]
     if not core or k == seed:
         return False
-    return not (core & {t[:5] for t in re.findall(r"[a-z0-9]+", k)})
+    words = re.findall(r"[a-z0-9]+", k)
+    roots = {w[:5] for w in words if len(w) > 3}
+
+    def has(t):  # short words (ai, seo, crm) must match exactly; longer ones by root (plumber ~ plumbing)
+        return t in words if len(t) <= 3 else t[:5] in roots
+    return not all(has(t) for t in core)
 
 
 def is_location(k: str, seed: str) -> bool:

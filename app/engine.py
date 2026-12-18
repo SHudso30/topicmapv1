@@ -28,7 +28,7 @@ MAX_BYTES = 3_000_000
 SKIP_EXT = re.compile(r"\.(jpe?g|png|gif|webp|svg|pdf|zip|mp4|mp3|css|js|ico|woff2?|xml|json|txt)($|\?)", re.I)
 SKIP_PATH = re.compile(r"/(tag|tags|author|page|feed|wp-json|cart|checkout|my-account|login|wp-admin|search)(/|$)", re.I)
 STOP = set("""a an and are as at be by can do does for from how i in is it my of on or the to vs what when where which
-who why with your you best top near me get make use 2024 2025 2026 2027""".split())
+who why with without no not your you best top near me get make use like 2024 2025 2026 2027""".split())
 QUESTION_PREFIX = ("how", "what", "why", "when", "where", "which", "can", "is", "best", "types of")
 MODIFIERS = ["how", "what", "why", "when", "where", "which", "can", "is", "best", "vs", "for", "near me", "cost",
              "price", "ideas", "examples", "tips", "guide", "without", "with", "types of", "benefits"]
@@ -274,7 +274,7 @@ def hub_name(keywords: list[str], seed: str, avoid: set | None = None) -> str:
     c = collections.Counter(t for k in keywords for t in re.findall(r"[a-z0-9]+", k)
                             if t not in STOP and _stem(t) not in seed_toks and len(t) > 2)
     top = [t for t, n in c.most_common(2) if n >= 2]  # only words shared by several searches
-    if len(top) == 2 and c[top[1]] < 0.6 * c[top[0]]:
+    if len(top) == 2 and (c[top[1]] < 0.8 * c[top[0]] or c[top[1]] < 3):
         top = top[:1]
     if top:
         return " ".join(top).title()
@@ -428,6 +428,22 @@ def analyze(site: str, seed: str, *, country: str = "us", lang: str = "en", extr
         pv = E_full[[idx_of[k] for k in pillar["keywords"]]].mean(0)
         pillar["vec"] = pv / (np.linalg.norm(pv) or 1)
     others = [a for a in arts if a is not pillar]
+    MAX_ARTICLES = 60  # a plan people can act on; the rest is listed as "maybe later"
+    if len(others) > MAX_ARTICLES:
+        # rank by demand AND fit with what the site is about, so a B2B site isn't handed consumer-app topics
+        if m:
+            P = E_pages / np.clip(np.linalg.norm(E_pages, axis=1, keepdims=True), 1e-9, None)
+            for a in others:
+                fit = float(np.sort(P @ a["vec"])[-3:].mean())  # avg of its 3 closest pages
+                a["_rank"] = a["popularity"] * (0.25 + max(0.0, fit)) ** 2
+        else:
+            for a in others:
+                a["_rank"] = a["popularity"]
+        others.sort(key=lambda a: -a["_rank"])
+        for a in others[MAX_ARTICLES:]:
+            excluded["Low demand (maybe later)"].append((a["primary"], a["popularity"]))
+        others = others[:MAX_ARTICLES]
+        arts = [pillar] + others
 
     # Level 2: articles -> hubs. Clear themes first (pricing, locations, ...), then balanced groups for the rest.
     for a in arts:
@@ -448,7 +464,7 @@ def analyze(site: str, seed: str, *, country: str = "us", lang: str = "en", extr
         else:
             pool.append(a)
     if pool:
-        k = max(1, min(6, round(len(pool) / 6)))  # leftovers get their own budget: ~6 articles per group
+        k = max(1, min(8, round(len(pool) / 7)))  # leftovers get their own budget: ~7 articles per group
         if len(pool) > k > 1:
             V = np.array([a["vec"] for a in pool])
             lab = KMeans(n_clusters=k, n_init=10, random_state=0).fit_predict(V)
