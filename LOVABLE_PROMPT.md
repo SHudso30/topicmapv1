@@ -1,6 +1,6 @@
 # Paste everything below the line into a new Lovable project
 
-Replace `https://YOUR-API.onrender.com` with your Render URL first.
+Your API is already set to https://topicmap.onrender.com.
 
 ---
 
@@ -8,7 +8,7 @@ Build **TopicMap**, a free one-page web app. A visitor enters their website and 
 
 The app is text-only, with no images or illustrations. It should look clean, calm and professional, like a modern SEO tool: lots of white space, one accent color (blue #1f5eff), a system font, rounded cards and light borders. Support dark mode. Design mobile-first, since most visitors will be on phones.
 
-There is **no login and no database**. All analysis happens in an existing backend API. Store the API base URL in one constant: `const API = "https://YOUR-API.onrender.com"`.
+There is **no login and no database**. All analysis happens in an existing backend API. Store the API base URL in one constant: `const API = "https://topicmap.onrender.com"`.
 
 ## Page flow (single page)
 
