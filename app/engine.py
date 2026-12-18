@@ -273,8 +273,11 @@ def hub_name(keywords: list[str], seed: str) -> str:
     seed_toks = {_stem(t) for t in seed.split()}
     c = collections.Counter(t for k in keywords for t in re.findall(r"[a-z0-9]+", k)
                             if t not in STOP and _stem(t) not in seed_toks and len(t) > 2)
-    top = [t for t, _ in c.most_common(2)]
-    return " ".join(top).title() if top else keywords[0].title()
+    top = [t for t, n in c.most_common(2) if n >= 2]  # only words shared by several searches
+    if top:
+        return " ".join(top).title()
+    first = " ".join(t for t in keywords[0].split() if _stem(t) not in seed_toks and t not in STOP)
+    return (first or keywords[0]).title()
 
 
 # ---------------------------------------------------------------- main analysis
@@ -396,7 +399,7 @@ def analyze(site: str, seed: str, *, country: str = "us", lang: str = "en", extr
             if votes and votes.most_common(1)[0][1] * 2 > len(a["keywords"]):
                 a["theme"] = votes.most_common(1)[0][0]
     theme_count = collections.Counter(a["theme"] for a in others if a["theme"])
-    theme_names = [t for t, c in theme_count.items() if c >= 2 or t == "Locations"]
+    theme_names = list(theme_count)  # a clear theme is useful even with one article
     hub_titles: dict[int, str] = {}
     for i, t in enumerate(theme_names):
         hub_titles[1000 + i] = t
@@ -422,6 +425,8 @@ def analyze(site: str, seed: str, *, country: str = "us", lang: str = "en", extr
             lab = [0] * len(pool)
         for a, c in zip(pool, lab):
             a["hub_id"] = int(c)
+        if len(set(lab)) == 1:
+            hub_titles[int(lab[0])] = "More Topics"  # one mixed group: don't pretend it's a theme
 
     # 4. Match existing pages
     progress("Checking what you already cover")
@@ -510,7 +515,9 @@ def analyze(site: str, seed: str, *, country: str = "us", lang: str = "en", extr
                    "How-To & Setup": f"{seed} setup guide", "Basics & FAQs": f"{seed} faq"}
     for h in hubs:
         h["page_kw"] = hub_page_kw.get(h["name"], f"{seed} {h['name'].lower()}")
-        h["page"] = slugify(h["page_kw"]) if len(h["articles"]) >= 4 else None
+        themed = h["name"] in hub_page_kw
+        big = len(h["articles"]) >= (4 if themed else 6)
+        h["page"] = slugify(h["page_kw"]) if big and h["name"] != "More Topics" else None
 
     # 6. Plan rows
     action_for = {"Covered": "Keep & link", "Partial": "Optimize existing", "Gap": "Create"}

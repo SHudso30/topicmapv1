@@ -7,6 +7,7 @@ import re
 JOB_SEEKER = re.compile(
     r"\b(salary|salaries|wages?|pay well|jobs?|hiring|careers?|vacanc\w*|job openings?|resume|cv|"
     r"interview\w*|internships?|interns?|junior|entry level|part[- ]time|full[- ]time|how to become|become an?|"
+    r"roles?|responsibilities|job description|skills required|day in the life|"
     r"glassdoor|indeed|linkedin jobs|upwork|fiverr|freelancer jobs|reddit|quora|work from home)\b")
 
 # --- other languages (common words in SEO queries)
