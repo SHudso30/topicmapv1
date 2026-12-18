@@ -67,8 +67,8 @@ footer{color:var(--mute);font-size:13px;margin-top:48px}
 </head>
 <body>
 <main>
-  <h1>Turn one keyword into a full content plan</h1>
-  <p class="lead">Enter your website and main keyword. TopicMap reads your pages, gathers real searches, groups them into topic clusters, and shows what to write next.</p>
+  <h1>Turn your keyword data into a content plan</h1>
+  <p class="lead">Upload a keyword export and enter your website. TopicMap groups your searches into topic clusters, checks which ones your pages already cover, and shows what to write or fix next.</p>
 
   <div class="card">
     <form id="f">
@@ -77,17 +77,28 @@ footer{color:var(--mute);font-size:13px;margin-top:48px}
         <input id="url" name="url" placeholder="yourwebsite.com" required autocomplete="url" inputmode="url">
       </div>
       <div>
-        <label for="kw">Main keyword or topic</label>
-        <input id="kw" name="keyword" placeholder="e.g. dog training" required minlength="2" maxlength="80">
+        <label>Your keyword data</label>
+        <label class="drop" id="drop">
+          <input type="file" id="files" multiple accept=".csv,.tsv,.txt,.xlsx,.zip">
+          <strong>Choose files</strong> <span class="small">or drop them here · up to 5</span>
+          <div class="small" id="picked" style="margin-top:6px"></div>
+        </label>
+        <div class="chips"><span class="chip">Google Search Console</span><span class="chip">Ahrefs</span><span class="chip">Semrush</span><span class="chip">Moz</span><span class="chip">SE Ranking</span><span class="chip">Keyword Planner</span><span class="chip">Any CSV with a keyword column</span></div>
+        <details class="more" style="margin-top:10px"><summary>What should I export?</summary>
+          <ul class="small" style="margin:8px 0 0;padding-left:18px">
+            <li><b>Search Console:</b> Performance → last 3 months (or compare with the previous 3 months) → Export → CSV or Excel. Upload the .zip as is.</li>
+            <li><b>Ahrefs / Semrush / Moz / SE Ranking:</b> Organic keywords or Positions report for your domain → Export CSV.</li>
+            <li><b>Keyword Planner:</b> keyword ideas for your topic → Download.</li>
+            <li><b>Daily data</b> with a date column works too. It's split into two periods to spot drops.</li>
+          </ul></details>
       </div>
-      <details class="more">
-        <summary>More options</summary>
-        <div style="margin-top:12px">
-          <label for="extra">Your own keywords (optional)</label>
-          <textarea id="extra" rows="4" placeholder="Paste keywords from Search Console, Ahrefs or Semrush, one per line"></textarea>
-        </div>
-      </details>
-      <div><button id="go" type="submit">Build my content plan</button></div>
+      <div>
+        <label for="kw">Focus keyword <span class="small" style="font-weight:400">(optional)</span></label>
+        <input id="kw" name="keyword" placeholder="e.g. dog training" maxlength="80">
+        <div class="small" style="margin-top:6px">Leave blank to map every topic in your data. Add one to build a plan around a single topic. Specific 2–3 word business keywords work best.</div>
+      </div>
+      <div><button id="go" type="submit" disabled>Build my content plan</button></div>
+      <div class="small">Files are read once to build your plan and never stored. US search data only.</div>
       <div class="err" id="err" role="alert"></div>
     </form>
   </div>
@@ -105,32 +116,12 @@ footer{color:var(--mute);font-size:13px;margin-top:48px}
         <div class="stats" id="stats"></div>
       </div>
       <p class="small" style="margin:14px 0 0">How much of this topic your site already covers, weighted by how often each subtopic is searched. Covering the gaps below is how you build topical authority.</p>
+      <div class="banner" id="usingData" hidden></div>
       <div class="actions">
         <a class="btn" id="dlcsv" href="#">Download CSV</a>
         <a class="btn ghost" id="dlmd" href="#">Download plan (.md)</a>
         <button class="btn ghost" id="copy" type="button">Copy plan</button>
       </div>
-    </div>
-
-    <div class="card" id="sharpen" style="margin-top:16px">
-      <h3>Sharpen with your data <span class="small" style="font-weight:400">(optional)</span></h3>
-      <p class="small" style="margin:6px 0 12px">Upload a keyword export from the tool you already use. You'll get real search demand, actual rankings, quick wins, and pages losing traffic. Files are read once and never stored.</p>
-      <label class="drop" id="drop">
-        <input type="file" id="files" multiple accept=".csv,.tsv,.txt,.xlsx,.zip">
-        <strong>Choose files</strong> <span class="small">or drop them here · up to 5</span>
-        <div class="small" id="picked" style="margin-top:6px"></div>
-      </label>
-      <div class="chips"><span class="chip">Google Search Console</span><span class="chip">Ahrefs</span><span class="chip">Semrush</span><span class="chip">Moz</span><span class="chip">SE Ranking</span><span class="chip">Keyword Planner</span><span class="chip">Any CSV with a keyword column</span></div>
-      <details class="more" style="margin-top:12px"><summary>What should I export?</summary>
-        <ul class="small" style="margin:8px 0 0;padding-left:18px">
-          <li><b>Search Console:</b> Performance → last 3 months (or compare with the previous 3 months) → Export → CSV or Excel. Upload the .zip as is.</li>
-          <li><b>Ahrefs / Semrush / Moz / SE Ranking:</b> Organic keywords or Positions report for your domain → Export CSV.</li>
-          <li><b>Keyword Planner:</b> keyword ideas for your topic → Download.</li>
-          <li><b>Daily data</b> with a date column works too. It's split into two periods to spot drops.</li>
-        </ul></details>
-      <div class="actions"><button id="sharpenGo" type="button" disabled>Sharpen my plan</button></div>
-      <div class="err" id="serr" role="alert"></div>
-      <div class="banner" id="usingData" hidden></div>
     </div>
 
     <section id="qwSec" hidden>
@@ -144,8 +135,10 @@ footer{color:var(--mute);font-size:13px;margin-top:48px}
       <div class="card" style="padding:6px 12px;overflow-x:auto"><table><thead><tr><th>Page or keyword</th><th>Change</th><th>Do this</th></tr></thead><tbody id="decay"></tbody></table></div>
     </section>
 
-    <h2>Pillar page</h2>
-    <div class="card" id="pillar"></div>
+    <section id="pillarSec">
+      <h2>Pillar page</h2>
+      <div class="card" id="pillar"></div>
+    </section>
 
     <h2>Topic clusters</h2>
     <p class="small" style="margin-top:-6px">Tap a cluster to see its articles. <span class="pill Covered">Covered</span> <span class="pill Partial">Partial</span> = improve it, <span class="pill Gap">Gap</span> = write it.</p>
@@ -162,12 +155,12 @@ footer{color:var(--mute);font-size:13px;margin-top:48px}
     </section>
     <section id="exSec" hidden>
       <h2>Left out of your plan</h2>
-      <p class="small" style="margin-top:-6px">These searches came up but aren't from potential US customers, so they don't count toward your score.</p>
+      <p class="small" style="margin-top:-6px">These searches were set aside and don't count toward your score.</p>
       <div id="excluded"></div>
     </section>
   </section>
 
-  <footer>US search data only. Keyword ideas come from public search suggestions. The score estimates content coverage. It is not a Google metric.</footer>
+  <footer>US search data only. Plans use your keyword data, plus public search suggestions to find topics you don't cover yet. The score estimates content coverage. It is not a Google metric.</footer>
 </main>
 
 <script>
@@ -177,19 +170,23 @@ let current = null, md = "";
 
 $("#f").addEventListener("submit", async e => {
   e.preventDefault();
+  const files = [...$("#files").files].slice(0, 5);
+  if (!files.length) { $("#err").textContent = "Upload at least one keyword file."; return; }
   $("#err").textContent = ""; $("#out").hidden = true;
   $("#go").disabled = true; $("#go").textContent = "Working…";
   $("#steps").replaceChildren(); $("#progress").hidden = false;
   try {
-    const r = await fetch("/api/analyze", {method: "POST", headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({url: $("#url").value, keyword: $("#kw").value, extra_keywords: $("#extra").value})});
+    const fd = new FormData();
+    fd.append("url", $("#url").value); fd.append("keyword", $("#kw").value);
+    files.forEach(f => fd.append("files", f));
+    const r = await fetch("/api/analyze", {method: "POST", body: fd});
     const j = await r.json();
-    if (!r.ok) throw new Error(j.detail?.[0]?.msg || j.detail || "Request failed");
+    if (!r.ok) throw new Error(typeof j.detail === "string" ? j.detail : "Please check your website and files.");
     await poll(j.job_id);
   } catch (err) {
     $("#err").textContent = err.message; $("#progress").hidden = true;
   } finally {
-    $("#go").disabled = false; $("#go").textContent = "Build my content plan";
+    $("#go").textContent = "Build my content plan"; $("#go").disabled = !$("#files").files.length;
   }
 });
 
@@ -243,23 +240,27 @@ function render(res) {
   const ud = $("#usingData");
   if (res.data) {
     const dd = res.data;
-    ud.textContent = `Sharpened with ${dd.sources.join(", ")}: ${dd.relevant_keywords} relevant keywords` +
+    ud.textContent = `Built from ${dd.sources.join(", ")}: ${dd.relevant_keywords} of your keywords` +
       (dd.days ? ` over ${dd.days} days` : "") + (dd.has_history ? ", including history" : "") + ".";
     ud.hidden = false;
   } else ud.hidden = true;
-  [["Pages read", s.pages], ["Searches found", s.keywords], ["Articles", s.articles], ["Covered", s.covered], ["To improve", s.partial], ["To write", s.gaps]]
+  [["Pages read", s.pages], ["Keywords analyzed", s.keywords], ["Articles", s.articles], ["Covered", s.covered], ["To improve", s.partial], ["To write", s.gaps]]
     .forEach(([k, v]) => { const d = el("div"); d.append(el("b", "", v), k); st.append(d); });
   $("#dlcsv").href = `/api/jobs/${current}/plan.csv`;
   $("#dlmd").href = `/api/jobs/${current}/plan.md`;
 
   const p = res.plan[0], pc = $("#pillar"); pc.replaceChildren();
-  const pt = el("div", "top"); pt.style.display = "flex"; pt.style.justifyContent = "space-between"; pt.style.gap = "10px";
-  pt.append(el("span", "kw", p.keyword), pill(p.status)); pc.append(pt);
-  pc.append(el("div", "meta", `${p.action} · ${p.format}`));
-  const pu = el("div", "meta"); pu.append("URL: ", el("code", "", p.url)); pc.append(pu);
-  if (p.related.length) pc.append(el("div", "meta", "Also target: " + p.related.join(", ")));
-  const pdb = dataBadges(p.data); if (pdb) pc.append(pdb);
-  pc.append(el("div", "meta", "Links out to every cluster below."));
+  const hasPillar = p && p.role === "Pillar page";
+  $("#pillarSec").hidden = !hasPillar;
+  if (hasPillar) {
+    const pt = el("div", "top"); pt.style.display = "flex"; pt.style.justifyContent = "space-between"; pt.style.gap = "10px";
+    pt.append(el("span", "kw", p.keyword), pill(p.status)); pc.append(pt);
+    pc.append(el("div", "meta", `${p.action} · ${p.format}`));
+    const pu = el("div", "meta"); pu.append("URL: ", el("code", "", p.url)); pc.append(pu);
+    if (p.related.length) pc.append(el("div", "meta", "Also target: " + p.related.join(", ")));
+    const pdb = dataBadges(p.data); if (pdb) pc.append(pdb);
+    pc.append(el("div", "meta", "Links out to every cluster below."));
+  }
 
   const hubs = $("#hubs"); hubs.replaceChildren();
   res.hubs.forEach((h, i) => {
@@ -314,33 +315,12 @@ const fileInput = $("#files"), drop = $("#drop");
 function picked() {
   const n = [...fileInput.files].map(f => f.name);
   $("#picked").textContent = n.join(", ");
-  $("#sharpenGo").disabled = !n.length;
+  $("#go").disabled = !n.length;
 }
 fileInput.addEventListener("change", picked);
 ["dragover", "dragenter"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add("over"); }));
 ["dragleave", "drop"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove("over"); }));
 drop.addEventListener("drop", e => { if (e.dataTransfer.files.length) { fileInput.files = e.dataTransfer.files; picked(); } });
-
-$("#sharpenGo").addEventListener("click", async () => {
-  const files = [...fileInput.files].slice(0, 5);
-  if (!files.length || !current) return;
-  $("#serr").textContent = "";
-  const btn = $("#sharpenGo"); btn.disabled = true; btn.textContent = "Reading your data…";
-  try {
-    const fd = new FormData(); files.forEach(f => fd.append("files", f));
-    const r = await fetch(`/api/jobs/${current}/sharpen`, {method: "POST", body: fd});
-    const j = await r.json();
-    if (!r.ok) throw new Error(typeof j.detail === "string" ? j.detail : "Upload failed");
-    btn.textContent = "Updating your plan…";
-    $("#steps").replaceChildren(); $("#progress").hidden = false;
-    await poll(j.job_id);
-    fileInput.value = ""; picked();
-  } catch (err) {
-    $("#serr").textContent = err.message; $("#progress").hidden = true;
-  } finally {
-    btn.textContent = "Sharpen my plan"; btn.disabled = !fileInput.files.length;
-  }
-});
 
 $("#copy").addEventListener("click", async () => {
   try { await navigator.clipboard.writeText(md); $("#copy").textContent = "Copied"; }

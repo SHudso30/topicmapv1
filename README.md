@@ -1,6 +1,6 @@
 # TopicMap
 
-Free tool: enter a website and a keyword and get a topic cluster plan for US search. You can optionally upload keyword data to sharpen it.
+Free tool: upload keyword data (Search Console, Ahrefs, Semrush, etc.) and enter a website to get a topic cluster plan for US search. A focus keyword is optional.
 
 ## Run locally
 ```bash

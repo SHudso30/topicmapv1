@@ -239,6 +239,8 @@ def thresholds() -> tuple[float, float]:
 
 # ---------------------------------------------------------------- helpers
 def strip_seed(k: str, seed: str) -> str:
+    if not seed:
+        return k
     rest = re.sub(r"\b" + re.escape(seed) + r"\b", " ", k)
     rest = re.sub(r"\s+", " ", rest).strip()
     return rest if len(rest) > 2 else k
@@ -292,9 +294,9 @@ def analyze(site: str, seed: str, *, country: str = "us", lang: str = "en", extr
             progress=lambda msg: None, suggest=google_suggest, page_loader=None,
             pages: list | None = None, pop: dict | None = None, perf: dict | None = None) -> dict:
     """pages/pop: reuse an earlier crawl and keyword set. perf: output of data.parse_files()."""
-    seed = re.sub(r"\s+", " ", seed.lower()).strip()
-    if not seed:
-        raise ValueError("Enter a keyword.")
+    seed = re.sub(r"\s+", " ", (seed or "").lower()).strip()
+    if not seed and not perf:
+        raise ValueError("Upload your keyword data, or enter a keyword.")
 
     # 1. Pages
     if pages is not None:
@@ -321,8 +323,11 @@ def analyze(site: str, seed: str, *, country: str = "us", lang: str = "en", extr
 
     # 2. Keywords
     if pop is None:
-        progress("Collecting real searches")
-        pop = expand_keywords(seed, lang, country, extra, suggest)
+        if seed:
+            progress("Collecting real searches")
+            pop = expand_keywords(seed, lang, country, extra, suggest)
+        else:
+            pop = collections.Counter()
     pop = collections.Counter(pop)
     raw_pages, raw_pop = pages, dict(pop)
 
@@ -336,7 +341,23 @@ def analyze(site: str, seed: str, *, country: str = "us", lang: str = "en", extr
         for r in perf["rows"]:
             by_kw[r["keyword"]].append(r)
         cands = [k for k in by_kw if k not in pop]
-        if cands:
+        if cands and not seed:  # all-topics mode: every keyword in the data counts
+            cands.sort(key=lambda k: -kw_demand(by_kw[k], days))
+            for k in cands[:1500]:
+                pop[k] += 1
+            data_kept = len(cands[:1500])
+            # Google suggestions only to find new topics around the biggest themes in the data
+            heads = [k for k in cands if len(k.split()) <= 3][:5]
+            if heads:
+                progress("Looking for topics you don't cover yet")
+                qs = [q for h in heads for q in (h, f"how to {h}", f"best {h}", f"{h} vs", f"{h} cost")]
+                with ThreadPoolExecutor(4) as ex:
+                    for lst in ex.map(lambda q: suggest(q, lang, country), qs):
+                        for i, k in enumerate(lst):
+                            k = re.sub(r"\s+", " ", k.lower()).strip()
+                            if k and len(k) < 90:
+                                pop[k] += max(1, 10 - i)
+        elif cands:
             seed_toks = {t[:5] for t in re.findall(r"[a-z0-9]+", seed) if t not in STOP and len(t) > 2}
             need = min(2, len(seed_toks)) or 1
             keep = []
@@ -367,8 +388,11 @@ def analyze(site: str, seed: str, *, country: str = "us", lang: str = "en", extr
 
     # Keep the plan on-audience: drop job-seeker, other-language and non-US searches
     excluded: dict[str, list] = collections.defaultdict(list)
+    brand = (site_host.split(".")[0] if site_host else "").replace("-", "")
     for k in list(pop):
         why = themes.exclusion_reason(k, seed)
+        if not why and len(brand) >= 4 and brand in k.replace(" ", "").replace("-", "") and brand not in seed.replace(" ", ""):
+            why = "Your brand name (you already own these)"
         if why:
             excluded[why].append((k, weight[k]))
             del pop[k]
@@ -404,14 +428,15 @@ def analyze(site: str, seed: str, *, country: str = "us", lang: str = "en", extr
         vec = vec / (np.linalg.norm(vec) or 1)
         arts.append({"primary": kws[idx[0]], "keywords": [kws[i] for i in idx],
                      "popularity": int(round(sum(weight[kws[i]] for i in idx))), "vec": vec})
-    pillar = next(a for a in arts if seed in a["keywords"])
-    pillar["primary"] = seed
+    pillar = next((a for a in arts if seed and seed in a["keywords"]), None)
+    if pillar:
+        pillar["primary"] = seed
     # The pillar keeps only the seed and close variants ("hubspot consultants", "consultant hubspot").
     # Anything else that landed in its group is a separate topic and becomes its own article(s).
     seed_set = {_stem(t) for t in seed.split() if t not in STOP}
     def variant(k):
         return {_stem(t) for t in re.findall(r"[a-z0-9]+", k) if t not in STOP} == seed_set
-    spill = [k for k in pillar["keywords"] if not variant(k)]
+    spill = [k for k in pillar["keywords"] if not variant(k)] if pillar else []
     if spill:
         pillar["keywords"] = [k for k in pillar["keywords"] if variant(k)]
         idx_of = {k: i for i, k in enumerate(kws)}
@@ -443,7 +468,7 @@ def analyze(site: str, seed: str, *, country: str = "us", lang: str = "en", extr
         for a in others[MAX_ARTICLES:]:
             excluded["Low demand (maybe later)"].append((a["primary"], a["popularity"]))
         others = others[:MAX_ARTICLES]
-        arts = [pillar] + others
+        arts = ([pillar] if pillar else []) + others
 
     # Level 2: articles -> hubs. Clear themes first (pricing, locations, ...), then balanced groups for the rest.
     for a in arts:
@@ -489,7 +514,7 @@ def analyze(site: str, seed: str, *, country: str = "us", lang: str = "en", extr
     # Each page can serve only one article: assign greedily, strongest matches first.
     owner: dict[int, int] = {}
     taken: set[int] = set()
-    if m:
+    if m and pillar:
         pi_idx = arts.index(pillar)
         best_p = int(np.argmax(S[pi_idx]))
         if S[pi_idx, best_p] >= part:  # the pillar gets first pick of your pages
@@ -569,19 +594,29 @@ def analyze(site: str, seed: str, *, country: str = "us", lang: str = "en", extr
         used.add(h["name"])
     total_w = sum(h["popularity"] for h in hubs) or 1
     score = sum(h["coverage"] * h["popularity"] for h in hubs) / total_w
-    score = round(score * (1.0 if pillar["status"] == "Covered" else 0.9 if pillar["status"] == "Partial" else 0.8))
+    if pillar:
+        score = score * (1.0 if pillar["status"] == "Covered" else 0.9 if pillar["status"] == "Partial" else 0.8)
+    score = round(score)
 
-    pillar_url = pillar["best_url"] if pillar["status"] == "Covered" else slugify(seed)
+    pillar_url = (pillar["best_url"] if pillar["status"] == "Covered" else slugify(seed)) if pillar else None
     hub_page_kw = {"Pricing & Cost": f"{seed} pricing guide", "Locations": f"{seed} locations",
                    "Comparisons & Alternatives": f"best {seed} options compared",
                    "Learning & Training": f"{seed} training",
                    "How-To & Setup": f"{seed} setup guide", "Basics & FAQs": f"{seed} faq",
                    "Services & Providers": f"{seed} services"}
     for h in hubs:
+        if not pillar:  # all-topics mode: name hub pages after the cluster's own main word ("coffee faq")
+            words = collections.Counter(t for a in h["articles"] for k in a["keywords"] for t in re.findall(r"[a-z0-9]+", k)
+                                        if t not in STOP and len(t) > 2)
+            t = words.most_common(1)[0][0] if words else ""
+            hub_page_kw = {"Pricing & Cost": f"{t} pricing guide", "Locations": f"{t} locations",
+                           "Comparisons & Alternatives": f"best {t} options compared", "Learning & Training": f"{t} training",
+                           "How-To & Setup": f"{t} setup guide", "Basics & FAQs": f"{t} faq",
+                           "Services & Providers": f"{t} services"}
         extra = " ".join(w for w in h["name"].lower().split() if _stem(w) not in {_stem(t) for t in seed.split()})
-        h["page_kw"] = hub_page_kw.get(h["name"], f"{seed} {extra}".strip())
+        h["page_kw"] = re.sub(r"\s+", " ", hub_page_kw.get(h["name"], f"{seed} {extra}")).strip()
         themed = h["name"] in hub_page_kw
-        big = len(h["articles"]) >= (4 if themed else 6)
+        big = len(h["articles"]) >= (3 if not pillar else 4 if themed else 6)
         h["page"] = slugify(h["page_kw"]) if big and h["name"] != "More Topics" else None
 
     # 6. Plan rows
@@ -595,7 +630,7 @@ def analyze(site: str, seed: str, *, country: str = "us", lang: str = "en", extr
              "match": round(pillar["best_sim"], 2), "intent": "Informational", "format": "Complete guide (pillar)",
              "related": pillar["keywords"][1:10], "popularity": pillar["popularity"],
              "links": [h["page"] or slugify(h["articles"][0]["primary"]) for h in hubs],
-             "cannibalization": pillar["cannibalization"], "data": pillar["data"]}]
+             "cannibalization": pillar["cannibalization"], "data": pillar["data"]}] if pillar else []
     for h in hubs:
         if h["page"]:
             rows.append({"hub": h["name"], "role": "Hub page", "keyword": h["page_kw"],
@@ -638,7 +673,7 @@ def analyze(site: str, seed: str, *, country: str = "us", lang: str = "en", extr
         r.setdefault("order", None)
 
     linkers = []
-    if m:
+    if m and pillar:
         rel = E_pages @ E_seed
         linked = {r["existing_match"] for r in rows if r["status"] == "Covered"}
         for i in np.argsort(-rel)[:40]:
@@ -770,12 +805,13 @@ def to_csv(result: dict) -> str:
 
 def to_markdown(result: dict) -> str:
     s, plan = result["stats"], result["plan"]
-    L = [f"# Topic cluster plan: {result['seed']}", f"Site: {result['site']}", "",
+    L = [f"# Topic cluster plan: {result['seed'] or 'all topics'}", f"Site: {result['site']}", "",
          f"**Topical coverage score: {result['score']}/100**", "",
-         f"{s['articles']} articles mapped: {s['covered']} covered, {s['partial']} partial, {s['gaps']} gaps.", "",
-         "## Pillar page"]
-    p = plan[0]
-    L += [f"- **{p['keyword']}** → `{p['url']}` ({p['action']})", f"- Related: {', '.join(p['related'])}", ""]
+         f"{s['articles']} articles mapped: {s['covered']} covered, {s['partial']} partial, {s['gaps']} gaps.", ""]
+    if plan and plan[0]["role"] == "Pillar page":
+        p = plan[0]
+        L += ["## Pillar page", f"- **{p['keyword']}** → `{p['url']}` ({p['action']})",
+              f"- Related: {', '.join(p['related'])}", ""]
     L += ["## Topic hubs", "", "| Hub | Articles | Coverage |", "|---|---|---|"]
     L += [f"| {h['name']} | {h['articles']} | {h['coverage']}% |" for h in result["hubs"]]
     L.append("")

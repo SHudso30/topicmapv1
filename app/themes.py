@@ -153,7 +153,7 @@ def is_location(k: str, seed: str) -> bool:
 def theme_of(k: str, seed: str) -> str | None:
     if is_location(k, seed):
         return "Locations"
-    rest = re.sub(r"\b" + re.escape(seed) + r"\b", " ", k)
+    rest = re.sub(r"\b" + re.escape(seed) + r"\b", " ", k) if seed else k
     for name, rx in THEMES:
         if rx.search(k) and (rx.search(rest) or not rx.search(seed)):
             return name
